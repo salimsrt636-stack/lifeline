@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#b91c32">
+  <title>Smart donor match | Lifeline</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+</head>
+<body>
+  <header class="header">
+    <div class="container nav">
+      <a class="brand" href="index.html"><span class="brand-mark">♥</span><span>Lifeline.<small> SMART DONOR MATCH</small></span></a>
+      <button class="menu-toggle" id="matchMenuToggle" aria-label="Open navigation" aria-expanded="false">☰</button>
+      <nav id="matchNav">
+        <a href="index.html">Home</a>
+        <a href="smart-match.html" aria-current="page">Smart match</a>
+        <a href="requests.html">Blood requests</a>
+        <a href="nearby.html">Nearby hospitals</a>
+      </nav>
+    </div>
+  </header>
+  <main class="section">
+    <div class="container">
+      <div class="smart-match-hero">
+        <div>
+          <div class="eyebrow">A FASTER WAY TO FIND HELP</div>
+          <h1>Find potential donor matches</h1>
+          <p>Choose the recipient's blood group. Lifeline will show available donors with potentially compatible ABO/Rh groups and can prioritize those nearby.</p>
+        </div>
+        <div class="smart-match-mark" aria-hidden="true">♥</div>
+      </div>
+
+      <form id="matchForm" class="match-controls">
+        <label>Recipient blood group
+          <select id="recipientBlood" required>
+            <option value="">Choose blood group</option>
+            <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+            <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+          </select>
+        </label>
+        <label>City or area <span class="optional">(optional)</span>
+          <input id="matchCity" type="search" maxlength="100" placeholder="e.g. Bengaluru">
+        </label>
+        <button class="btn btn-outline" id="matchLocation" type="button">⌖ Use my location</button>
+        <button class="btn btn-primary" id="findMatches" type="submit">Find matches</button>
+      </form>
+      <p class="form-hint match-disclaimer"><strong>Important:</strong> These are potential ABO/Rh matches for discovery only, not medical recommendations. A qualified hospital or blood bank must confirm donor eligibility and compatibility through its screening and crossmatching process.</p>
+
+      <div class="match-summary" id="matchSummary" role="status" aria-live="polite">Choose a blood group to find available potential matches.</div>
+      <div class="match-results" id="matchResults"></div>
+    </div>
+  </main>
+  <script>
+    const config = window.LIFELINE_SUPABASE_CONFIG;
+    const client = config?.url && config?.anonKey && window.supabase
+      ? window.supabase.createClient(config.url, config.anonKey)
+      : null;
+    const compatibility = {
+      "O-": ["O-"],
+      "O+": ["O-", "O+"],
+      "A-": ["O-", "A-"],
+      "A+": ["O-", "O+", "A-", "A+"],
+      "B-": ["O-", "B-"],
+      "B+": ["O-", "O+", "B-", "B+"],
+      "AB-": ["O-", "A-", "B-", "AB-"],
+      "AB+": ["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"]
+    };
+    const avatars = {
+      "person-1": "🧑🏽", "person-2": "👩🏻", "person-3": "🧔🏾",
+      "person-4": "👩🏽", "person-5": "🧑🏻", "person-6": "👨🏽"
+    };
+    const summary = document.getElementById("matchSummary");
+    const results = document.getElementById("matchResults");
+    const form = document.getElementById("matchForm");
+    const findButton = document.getElementById("findMatches");
+    const locationButton = document.getElementById("matchLocation");
+    const navigation = document.getElementById("matchNav");
+    const menuToggle = document.getElementById("matchMenuToggle");
+    let coordinates = null;
+
+    const esc = value => String(value ?? "").replace(/[&<>"']/g, character => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]);
+    const distanceKm = (lat1, lon1, lat2, lon2) => {
+      const radians = value => value * Math.PI / 180;
+      const dLat = radians(lat2 - lat1);
+      const dLon = radians(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(radians(lat1)) * Math.cos(radians(lat2)) *
+        Math.sin(dLon / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
+
+    menuToggle.addEventListener("click", () => {
+      const open = navigation.classList.toggle("open");
+      menuToggle.setAttribute("aria-expanded", String(open));
+    });
+    navigation.querySelectorAll("a").forEach(link => link.addEventListener("click", () => {
+      navigation.classList.remove("open");
+      menuToggle.setAttribute("aria-expanded", "false");
+    }));
+
+    function renderMatches(donors, recipientGroup, city) {
+      const cityFiltered = city
+        ? donors.filter(donor => String(donor.city || "").toLocaleLowerCase().includes(city.toLocaleLowerCase()))
+        : donors;
+      const ranked = cityFiltered.map(donor => {
+        const latitude = Number(donor.latitude);
+        const longitude = Number(donor.longitude);
+        const distance = coordinates && Number.isFinite(latitude) && Number.isFinite(longitude)
+          ? distanceKm(coordinates.latitude, coordinates.longitude, latitude, longitude)
+          : null;
+        return {...donor, distance};
+      }).filter(donor => !coordinates || donor.distance !== null && donor.distance <= 15)
+        .sort((left, right) => {
+          if (coordinates && left.distance !== right.distance) {
+            if (left.distance === null) return 1;
+            if (right.distance === null) return -1;
+            return left.distance - right.distance;
+          }
+          return left.city.localeCompare(right.city) || left.display_name.localeCompare(right.display_name);
+        });
+
+      if (!ranked.length) {
+        summary.textContent = coordinates
+          ? `No available, potentially compatible donors with mapped locations were found within 15 km for ${recipientGroup}${city ? ` in ${city}` : ""}.`
+          : `No available donors with a potentially compatible blood group were found${city ? ` in ${city}` : ""}.`;
+        results.innerHTML = `<div class="empty-state">Try another area, use the general <a href="index.html#find-donors">donor directory</a>, or contact a nearby hospital blood bank.</div>`;
+        return;
+      }
+      summary.textContent = `${ranked.length} available potential match${ranked.length === 1 ? "" : "es"} for ${recipientGroup}${city ? ` in ${city}` : ""}${coordinates ? " within approximately 15 km" : ""}.`;
+      results.innerHTML = ranked.map(donor => {
+        const photo = donor.avatar_path
+          ? client.storage.from("donor-avatars").getPublicUrl(donor.avatar_path).data.publicUrl
+          : "";
+        const avatar = avatars[donor.avatar_key] || avatars["person-1"];
+        const contact = donor.share_phone && donor.phone
+          ? `<a class="btn btn-primary" href="tel:${esc(donor.phone)}">Contact donor</a>`
+          : `<a class="btn btn-outline" href="index.html#find-donors">View donor directory</a>`;
+        return `<article class="donor-card match-card">
+          <div class="donor-top">
+            <div class="donor-avatar">${avatar}${photo ? `<img src="${esc(photo)}" alt="" onerror="this.hidden=true">` : ""}</div>
+            <div><h2 class="donor-name">${esc(donor.display_name || "Lifeline donor")}</h2>
+              <div class="donor-location">${esc(donor.city || "Location not listed")}${donor.distance !== null ? ` · ${donor.distance.toFixed(1)} km away` : ""}</div></div>
+            <span class="blood-badge">${esc(donor.blood_group)}</span>
+          </div>
+          <p class="match-note">Potential ABO/Rh match for ${esc(recipientGroup)} · ${esc(donor.blood_group)} donor</p>
+          <div class="donor-status ${donor.available ? "" : "offline"}"><span>●</span>${donor.available ? "Available to donate" : "Not available right now"}</div>
+          ${donor.note ? `<p class="donor-note">${esc(donor.note)}</p>` : ""}
+          <div class="match-actions">${contact}<a class="btn btn-outline" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(donor.city || "blood bank")}">View area</a></div>
+        </article>`;
+      }).join("");
+    }
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!client) {
+        summary.textContent = "Smart matching is unavailable until Supabase is configured.";
+        results.replaceChildren();
+        return;
+      }
+      const recipientGroup = document.getElementById("recipientBlood").value;
+      const city = document.getElementById("matchCity").value.trim();
+      const compatibleGroups = compatibility[recipientGroup];
+      if (!compatibleGroups) {
+        summary.textContent = "Choose a valid recipient blood group.";
+        return;
+      }
+      findButton.disabled = true;
+      summary.textContent = "Finding available potential matches…";
+      results.replaceChildren();
+      try {
+        const donors = [];
+        const pageSize = 500;
+        for (let offset = 0; ; offset += pageSize) {
+          const {data, error} = await client.from("public_donors")
+            .select("id,display_name,avatar_path,avatar_key,blood_group,city,phone,share_phone,available,note,latitude,longitude,created_at")
+            .eq("available", true)
+            .in("blood_group", compatibleGroups)
+            .order("created_at", {ascending: false})
+            .range(offset, offset + pageSize - 1);
+          if (error) throw error;
+          donors.push(...(data || []));
+          if (!data || data.length < pageSize) break;
+        }
+        renderMatches(donors, recipientGroup, city);
+      } catch (error) {
+        console.error("Could not find donor matches:", error);
+        summary.textContent = `Could not load potential matches: ${error.message}`;
+      } finally {
+        findButton.disabled = false;
+      }
+    });
+
+    locationButton.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        summary.textContent = "This browser does not support location access. Enter a city or area instead.";
+        return;
+      }
+      locationButton.disabled = true;
+      locationButton.textContent = "Getting location…";
+      navigator.geolocation.getCurrentPosition(position => {
+        coordinates = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude
+        };
+        locationButton.textContent = "⌖ Within 15 km";
+        locationButton.disabled = false;
+        summary.textContent = "Location is used only in this browser to sort mapped donor profiles. Choose a blood group and find matches.";
+      }, error => {
+        coordinates = null;
+        locationButton.textContent = "⌖ Use my location";
+        locationButton.disabled = false;
+        summary.textContent = error.code === 1
+          ? "Location permission was denied. Enter a city or area instead."
+          : "Could not determine your location. Enter a city or area, or try again.";
+      }, {enableHighAccuracy: false, timeout: 12000, maximumAge: 60000});
+    });
+  </script>
+</body>
+</html>

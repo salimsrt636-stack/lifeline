@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#b91c32">
+  <title>Moderator review | Lifeline</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+</head>
+<body>
+  <header class="header">
+    <div class="container nav">
+      <a class="brand" href="index.html"><span class="brand-mark">♥</span><span>Lifeline.<small> MODERATOR REVIEW</small></span></a>
+      <nav><a href="index.html">Home</a><a href="smart-match.html">Smart match</a><a href="nearby.html">Nearby hospitals</a></nav>
+    </div>
+  </header>
+  <main class="section">
+    <div class="container">
+      <div class="section-heading">
+        <div><div class="eyebrow">TRUST & SAFETY</div><h1>Reported content</h1><p>Only designated moderator accounts can load or action reports.</p></div>
+        <button class="btn btn-outline" id="refreshReports" type="button">Refresh</button>
+      </div>
+      <p id="moderationStatus" class="form-message" aria-live="polite">Checking moderator access…</p>
+      <div id="reportList" class="request-grid"></div>
+    </div>
+  </main>
+  <script>
+    const config = window.LIFELINE_SUPABASE_CONFIG;
+    const client = config?.url && config?.anonKey && window.supabase
+      ? window.supabase.createClient(config.url, config.anonKey)
+      : null;
+    const status = document.getElementById("moderationStatus");
+    const list = document.getElementById("reportList");
+    const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+
+    async function loadReports() {
+      if (!client) {
+        status.textContent = "Configure the shared Supabase project before using moderator review.";
+        return;
+      }
+      status.textContent = "Loading reports…";
+      list.replaceChildren();
+      const {data: {session}, error: sessionError} = await client.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session) {
+        status.innerHTML = 'Sign in with a moderator account on the <a href="index.html#login">Lifeline home page</a>, then refresh this page.';
+        return;
+      }
+      const {data, error} = await client.rpc("get_pending_reports");
+      if (error) throw error;
+      if (!data.length) {
+        status.textContent = "No pending reports.";
+        return;
+      }
+      status.textContent = `${data.length} pending report(s).`;
+      list.innerHTML = data.map(report => `
+        <article class="request-card">
+          <p class="eyebrow">${esc(report.target_type)} report · ${esc(report.reason)}</p>
+          <h2>${esc(report.target_name || "Unavailable listing")}</h2>
+          <p><strong>Location:</strong> ${esc(report.target_location || "Not available")}</p>
+          <p><strong>Blood group:</strong> ${esc(report.target_blood_group || "Not available")}</p>
+          <p>${esc(report.details || "No additional report details.")}</p>
+          <p class="muted">Reported ${esc(new Date(report.created_at).toLocaleString())}</p>
+          <div class="report-actions">
+            <button class="btn btn-outline" data-report-action="reviewed" data-report-id="${esc(report.id)}">Reviewed</button>
+            <button class="btn btn-outline" data-report-action="dismissed" data-report-id="${esc(report.id)}">Dismiss</button>
+            <button class="btn btn-primary" data-report-action="actioned" data-report-id="${esc(report.id)}">Take down & mark reviewed</button>
+          </div>
+        </article>`).join("");
+    }
+
+    list.addEventListener("click", async event => {
+      const button = event.target.closest("[data-report-action]");
+      if (!button || !client) return;
+      button.disabled = true;
+      try {
+        const {error} = await client.rpc("moderate_content_report", {
+          p_report_id: button.dataset.reportId,
+          p_status: button.dataset.reportAction
+        });
+        if (error) throw error;
+        await loadReports();
+      } catch (error) {
+        status.textContent = `Could not update report: ${error.message}`;
+        button.disabled = false;
+      }
+    });
+    document.getElementById("refreshReports").addEventListener("click", () => {
+      loadReports().catch(error => { status.textContent = `Could not load reports: ${error.message}`; });
+    });
+    loadReports().catch(error => {
+      status.textContent = `Moderator access was denied or reports could not be loaded: ${error.message}`;
+    });
+  </script>
+</body>
+</html>

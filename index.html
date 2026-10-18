@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#b91c32">
+  <title>Lifeline — Blood Donation & Emergency Support</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+</head>
+<body>
+  <div class="topbar"><div class="container topbar-inner"><span>🩸 Every donation can help save a life</span><span class="topbar-right">If this is a medical emergency, contact local emergency services.</span></div></div>
+  <header class="header">
+    <div class="container nav">
+      <a class="brand" href="#home" aria-label="Lifeline home"><span class="brand-mark">♥</span><span>Lifeline<span class="brand-dot">.</span><small>DONATE • CONNECT • SAVE</small></span></a>
+      <button class="menu-toggle" id="menuToggle" aria-label="Open navigation">☰</button>
+      <nav id="mainNav">
+        <a href="#find-donors">Find donors</a><a href="smart-match.html">Smart match</a><a href="requests.html">Blood requests</a><a href="nearby.html">Nearby hospitals</a><a href="#how-it-works">How it works</a><a href="#contact">Contact us</a>
+        <button class="btn btn-outline btn-small" id="navLogin">Log in</button>
+        <button class="btn btn-primary btn-small" id="navSignup">Join Lifeline</button>
+        <button class="avatar-button hidden" id="navProfile" title="Open profile">👤</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" id="home">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="pulse"></span> A community that shows up</div>
+          <h1>One small act.<br><span>One more chance.</span></h1>
+          <p class="hero-text">Connect blood donors with people who need them. Find nearby volunteers, post a blood request, and keep your donation journey in one place.</p>
+          <div class="hero-actions"><button class="btn btn-primary btn-large" id="heroRequest">Request blood <span>→</span></button><button class="btn btn-light btn-large" id="heroDonate">Become a donor</button></div>
+          <div class="trust-row"><div class="trust-avatars"><span>🧑🏽</span><span>👩🏻</span><span>🧔🏾</span><span>👩🏽</span></div><div><strong>Local people. Real help.</strong><small>Built around community support</small></div></div>
+        </div>
+        <div class="hero-visual">
+          <img class="hero-photo" src="https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&fit=crop&w=1200&q=85" alt="Healthcare professional helping a patient" onerror="this.src='https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=1200&q=80'">
+          <div class="floating-card blood-card"><span class="blood-icon">🩸</span><div><strong>Every drop matters</strong><small>Give blood. Give hope.</small></div></div>
+          <div class="floating-card people-card"><div class="mini-check">✓</div><div><strong>People helping people</strong><small>Connect with your community</small></div></div>
+          <div class="hero-shape"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stats-section"><div class="container stats-grid"><div><strong id="statDonors">—</strong><span>Donor profiles</span></div><div><strong id="statRequests">—</strong><span>Open requests</span></div><div><strong>24/7</strong><span>Community access</span></div><div class="stat-note"><span class="stat-heart">♥</span><span>Privacy-first connections</span></div></div></section>
+
+    <section class="section" id="find-donors">
+      <div class="container">
+        <div class="section-heading"><div><div class="eyebrow">FIND YOUR MATCH</div><h2>Donors near you</h2><p>Browse volunteer donor profiles and contact a donor directly when they choose to share their details.</p></div><button class="btn btn-outline" id="locateMe">⌖ Use my location</button></div>
+        <div class="filter-panel">
+          <label class="search-field"><span>⌕</span><input id="donorSearch" type="search" placeholder="Search city, area or donor name"></label>
+          <label><span class="field-label">Blood group</span><select id="bloodFilter"><option value="">All blood groups</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></label>
+          <label><span class="field-label">Availability</span><select id="availabilityFilter"><option value="">Any availability</option><option value="true">Available to donate</option></select></label>
+          <button class="btn btn-primary" id="applyFilters">Find donors</button>
+        </div>
+        <div class="results-line"><span id="donorCount">Loading donor profiles…</span><span class="privacy-note">🔒 Contact details are shown only when a donor opts in.</span></div>
+        <div class="donor-grid" id="donorGrid"><div class="empty-state">Loading donor profiles…</div></div>
+      </div>
+    </section>
+
+    <section class="section requests-section" id="requests">
+      <div class="container">
+        <div class="section-heading"><div><div class="eyebrow">COMMUNITY REQUESTS</div><h2>People who need support</h2><p>See active requests and respond if you may be able to help.</p></div><button class="btn btn-primary" id="newRequestBtn">＋ Post a blood request</button></div>
+        <div class="request-grid" id="requestGrid"><div class="empty-state">Loading blood requests…</div></div>
+      </div>
+    </section>
+
+    <section class="section how-section" id="how-it-works">
+      <div class="container"><div class="center-heading"><div class="eyebrow">SIMPLE. HUMAN. IMPORTANT.</div><h2>Help can start with one step</h2><p>Lifeline helps people connect; it does not replace medical advice or blood-bank screening.</p></div>
+        <div class="steps-grid">
+          <article class="step-card"><div class="step-icon red">👤</div><span class="step-number">01</span><h3>Create your profile</h3><p>Keep your personal information separate from your optional blood donor profile.</p></article>
+          <article class="step-card"><div class="step-icon peach">🩸</div><span class="step-number">02</span><h3>Donate or request</h3><p>Register as a donor, or share the blood group and hospital details for a request.</p></article>
+          <article class="step-card"><div class="step-icon green">♡</div><span class="step-number">03</span><h3>Track your history</h3><p>Your donation and request records are saved to your profile when you use a connected account.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta-section"><div class="container cta-content"><div><div class="eyebrow light-eyebrow">BE SOMEONE'S LIFELINE</div><h2>Your time could mean<br>someone's tomorrow.</h2><p>Join a community built on care, dignity, and practical help.</p></div><button class="btn btn-white btn-large" id="ctaJoin">Create free profile <span>→</span></button></div></section>
+
+    <section class="section contact-section" id="contact">
+      <div class="container">
+        <div class="center-heading"><div class="eyebrow">WE'RE HERE TO HELP</div><h2>Contact us</h2><p>For questions about Lifeline, call or email us. For a life-threatening emergency, contact local emergency services and the hospital blood bank immediately.</p></div>
+        <div class="contact-options">
+          <a class="contact-card" href="tel:95919048780"><span class="contact-icon">☎</span><span><strong>Call us</strong><small>95919048780</small></span></a>
+          <a class="contact-card" href="tel:6366262981"><span class="contact-icon">☎</span><span><strong>Call us</strong><small>6366262981</small></span></a>
+          <a class="contact-card" href="mailto:salimsrt636@gmail.com"><span class="contact-icon">✉</span><span><strong>Email us</strong><small>salimsrt636@gmail.com</small></span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer"><div class="container footer-inner"><a class="brand footer-brand" href="#home"><span class="brand-mark">♥</span><span>Lifeline<span class="brand-dot">.</span><small>DONATE • CONNECT • SAVE</small></span></a><p>Made for community support. Always confirm donor eligibility and medical details with qualified healthcare professionals.</p><a href="moderation.html">Moderator dashboard</a><span>© <span id="year"></span> Lifeline</span></div></footer>
+
+  <!-- Authentication modal -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="modal"><button class="modal-close" data-close="authModal" aria-label="Close">×</button><div class="modal-kicker">WELCOME TO LIFELINE</div><h2 id="authTitle">Your account, your impact.</h2><p class="modal-intro">Create a personal profile, then choose whether to register as a donor.</p>
+      <div class="tab-switch"><button class="active" data-auth-mode="signup">Create account</button><button data-auth-mode="login">Log in</button></div>
+      <form id="authForm"><div id="authNameWrap"><label>Full name<input id="authName" autocomplete="name" placeholder="Your full name" required></label></div><label><span id="authIdentifierLabel">Email address</span><input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" required></label><label>Password<input id="authPassword" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters" required></label><p class="form-hint" id="authIdentifierHint">Use an email address you can access. Never share your password.</p><button class="btn btn-primary btn-full" id="authSubmit" type="submit">Create my account</button><div id="authMessage" class="form-message" aria-live="polite"></div></form>
+      <div class="auth-actions"><button type="button" class="text-button" id="passwordResetButton">Forgot password?</button><button type="button" class="text-button hidden" id="resendConfirmationButton">Resend confirmation email</button></div>
+      <div class="setup-note" id="backendNote">Supabase configuration is required before Lifeline can load accounts or community records.</div>
+    </div>
+  </div>
+
+  <!-- Donor registration modal -->
+  <div class="modal-backdrop hidden" id="donorModal" role="dialog" aria-modal="true" aria-labelledby="donorTitle">
+    <div class="modal modal-wide"><button class="modal-close" data-close="donorModal" aria-label="Close">×</button><div class="modal-kicker">DONOR PROFILE</div><h2 id="donorTitle">Make your willingness to help visible.</h2><p class="modal-intro">Your personal profile and donor profile are separate. Only add contact details you are comfortable sharing.</p>
+      <form id="donorForm" class="form-grid"><label>Public display name<input id="donorDisplayName" maxlength="80" value="Community donor" required><span class="form-hint">This name is visible to visitors. Use an alias if you prefer.</span></label><label>Blood group<select id="donorBlood" required><option value="">Choose blood group</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></label><div class="full-span avatar-picker"><strong>Profile photo <span class="optional">(optional)</span></strong><p class="form-hint">A photo is public on your donor card. Choose an illustrated avatar or upload a photo.</p><div class="avatar-picker-row"><div class="donor-avatar avatar-preview" id="donorAvatarPreview"><span id="donorAvatarFallback">🧑🏽</span><img id="donorAvatarImage" alt="Donor profile photo" hidden></div><div><label for="donorAvatarFile">Upload a photo</label><input id="donorAvatarFile" type="file" accept="image/jpeg,image/png,image/webp"><span class="form-hint">JPEG, PNG or WebP; maximum 5 MB. Images are resized before upload.</span></div></div><div class="avatar-options" id="avatarOptions"><button type="button" class="avatar-option selected" data-avatar-key="person-1" aria-pressed="true" aria-label="Choose illustrated avatar 1">🧑🏽</button><button type="button" class="avatar-option" data-avatar-key="person-2" aria-pressed="false" aria-label="Choose illustrated avatar 2">👩🏻</button><button type="button" class="avatar-option" data-avatar-key="person-3" aria-pressed="false" aria-label="Choose illustrated avatar 3">🧔🏾</button><button type="button" class="avatar-option" data-avatar-key="person-4" aria-pressed="false" aria-label="Choose illustrated avatar 4">👩🏽</button><button type="button" class="avatar-option" data-avatar-key="person-5" aria-pressed="false" aria-label="Choose illustrated avatar 5">🧑🏻</button><button type="button" class="avatar-option" data-avatar-key="person-6" aria-pressed="false" aria-label="Choose illustrated avatar 6">👨🏽</button></div><input id="donorAvatarKey" type="hidden" value="person-1"><input id="donorAvatarPath" type="hidden"></div><label>City / area<input id="donorCity" required placeholder="e.g. Bengaluru, Jayanagar"></label><label>Contact number <span class="optional">(optional)</span><input id="donorPhone" type="tel" inputmode="tel" placeholder="+91 9XXXXXXXXX"></label><label>Availability<select id="donorAvailable"><option value="true">Available to donate</option><option value="false">Not available right now</option></select></label><div class="full-span"><button class="btn btn-outline btn-small" id="donorUseLocation" type="button">Use my location for approximate distance</button><p class="form-hint" id="donorLocationStatus">Location is optional. Only an approximate area is shown to visitors.</p><input id="donorLatitude" type="hidden"><input id="donorLongitude" type="hidden"></div><label class="full-span">Short note <span class="optional">(optional)</span><textarea id="donorNote" rows="3" maxlength="240" placeholder="Anything a recipient should know (do not include sensitive medical details)"></textarea></label><label class="check-label full-span"><input id="donorSharePhone" type="checkbox"> I consent to display my phone number to visitors who view my donor profile.</label><label class="check-label full-span"><input id="donorEmailAlerts" type="checkbox"> Email me about matching blood requests. You can turn this off any time in your donor profile.</label><button class="btn btn-primary btn-full full-span" type="submit">Save donor profile</button><div id="donorMessage" class="form-message full-span" aria-live="polite"></div></form>
+    </div>
+  </div>
+
+  <!-- Blood request modal -->
+  <div class="modal-backdrop hidden" id="requestModal" role="dialog" aria-modal="true" aria-labelledby="requestTitle">
+    <div class="modal modal-wide"><button class="modal-close" data-close="requestModal" aria-label="Close">×</button><div class="modal-kicker">BLOOD REQUEST</div><h2 id="requestTitle">Tell the community what is needed.</h2><p class="modal-intro">Lifeline is not an emergency service. For urgent or life-threatening situations, call local emergency services and the hospital blood bank immediately. Do not post patient ID documents or private medical records.</p>
+      <form id="requestForm" class="form-grid"><label>Patient / requester name<input id="requestName" required placeholder="Name to identify the request"></label><p class="form-hint full-span">Your full name is kept in your account and is not shown on public request listings.</p><label>Blood group needed<select id="requestBlood" required><option value="">Choose blood group</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></label><label>Hospital / location<input id="requestLocation" required placeholder="Hospital name and area"></label><label>City<input id="requestCity" required placeholder="City"></label><label>Units needed<input id="requestUnits" type="number" min="1" max="20" value="1" required></label><label>How soon is blood needed?<select id="requestUrgency" required><option value="">Choose urgency</option><option value="1">Within 1 hour</option><option value="2">Within 2 hours</option><option value="3">Within 3 hours</option><option value="4">Within 4 hours</option><option value="5">Within 5 hours</option><option value="6">Within 6 hours</option><option value="7">Within 7 hours</option><option value="8">Within 8 hours</option><option value="9">Within 9 hours</option><option value="10">Within 10 hours</option><option value="11">Within 11 hours</option><option value="12">Within 12 hours</option><option value="13">Within 13 hours</option><option value="14">Within 14 hours</option><option value="15">Within 15 hours</option><option value="16">Within 16 hours</option><option value="17">Within 17 hours</option><option value="18">Within 18 hours</option><option value="19">Within 19 hours</option><option value="20">Within 20 hours</option><option value="21">Within 21 hours</option><option value="22">Within 22 hours</option><option value="23">Within 23 hours</option><option value="24">Within 24 hours</option></select></label><label class="check-label full-span"><input id="requestEmergency" type="checkbox"> Mark as an emergency request</label><label class="full-span">Requester mobile number <span class="optional">(optional)</span><input id="requestPhone" type="tel" inputmode="tel" maxlength="25" placeholder="Include country code, e.g. +91 98765 43210"><span class="form-hint">Private by default. Shared with matching email recipients only if you check the consent box.</span></label><label class="check-label full-span"><input id="requestSharePhone" type="checkbox"> I consent to share this number with eligible donors who opt in to email alerts.</label><label class="full-span">Additional details<textarea id="requestDetails" rows="3" maxlength="500" placeholder="Brief details that help a donor respond"></textarea></label><button class="btn btn-primary btn-full full-span" type="submit">Publish blood request</button><div id="requestMessage" class="form-message full-span" aria-live="polite"></div></form>
+    </div>
+  </div>
+
+  <!-- Profile modal -->
+  <div class="modal-backdrop hidden" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <div class="modal modal-wide"><button class="modal-close" data-close="profileModal" aria-label="Close">×</button><div class="modal-kicker">MY LIFELINE</div><h2 id="profileTitle">Your profile & history</h2><div id="profileContent"></div></div>
+  </div>
+  <dialog id="recoveryDialog" class="report-dialog">
+    <h2 id="recoveryTitle">Reset your password</h2>
+    <p id="recoveryIntro">We will email you a secure password reset link.</p>
+    <form id="recoveryForm">
+      <label id="recoveryEmailWrap">Email address<input id="recoveryEmail" type="email" autocomplete="email" required></label>
+      <label id="recoveryPasswordWrap" class="hidden">New password<input id="recoveryPassword" type="password" minlength="8" autocomplete="new-password" required></label>
+      <div class="report-actions"><button class="btn btn-outline" id="cancelRecovery" type="button">Cancel</button><button class="btn btn-primary" type="submit" id="recoverySubmit">Send reset link</button></div>
+      <p id="recoveryMessage" class="form-message" aria-live="polite"></p>
+    </form>
+  </dialog>
+  <dialog id="reportDialog" class="report-dialog">
+    <form id="reportForm" method="dialog">
+      <h2>Report this profile or request</h2>
+      <p>Reports are reviewed by Lifeline moderators. Do not include sensitive medical information.</p>
+      <label>Reason<select id="reportReason" required><option value="">Choose a reason</option><option value="misleading">Misleading or inaccurate</option><option value="spam">Spam or repeated content</option><option value="unsafe">Unsafe or abusive content</option><option value="other">Other concern</option></select></label>
+      <label>Details (optional)<textarea id="reportDetails" maxlength="500" rows="3"></textarea></label>
+      <div class="report-actions"><button class="btn btn-outline" type="button" id="cancelReport">Cancel</button><button class="btn btn-primary" type="submit">Send report</button></div>
+      <p id="reportMessage" class="form-message" aria-live="polite"></p>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

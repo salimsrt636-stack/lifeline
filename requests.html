@@ -1,0 +1,829 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lifeline | Blood Requests & Emergency</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+
+  <style>
+    .request-page {
+      max-width: 1150px;
+      margin: 35px auto;
+      padding: 20px;
+    }
+
+    .emergency-box {
+      background: #fff0f0;
+      border: 1px solid #ffc5c5;
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 25px;
+    }
+
+    .emergency-box h2 {
+      color: #b91c32;
+    }
+
+    .request-form, .filter-box, .facility-card {
+      background: white;
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+
+    .request-form input,
+    .request-form select,
+    .request-form textarea,
+    .filter-box input,
+    .filter-box select {
+      width: 100%;
+      padding: 11px;
+      margin: 7px 0 14px;
+      border: 1px solid #d1d5db;
+      border-radius: 7px;
+      box-sizing: border-box;
+    }
+
+    .request-form label {
+      display: block;
+      font-weight: 600;
+    }
+
+    .primary-btn {
+      background: #b91c32;
+      color: white;
+      border: 0;
+      padding: 11px 17px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .secondary-btn {
+      background: #fff;
+      border: 1px solid #b91c32;
+      color: #b91c32;
+      padding: 10px 14px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .request-list, .facility-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .request-card {
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 18px;
+      background: white;
+    }
+
+    .request-card.emergency {
+      border: 2px solid #dc2626;
+      background: #fff8f8;
+    }
+
+    .blood-badge {
+      display: inline-block;
+      background: #b91c32;
+      color: white;
+      padding: 7px 11px;
+      border-radius: 7px;
+      font-weight: 700;
+    }
+
+    .urgent-label {
+      color: #b91c32;
+      font-weight: 700;
+    }
+
+    .muted {
+      color: #64748b;
+      font-size: 14px;
+    }
+
+    .section-title {
+      margin-top: 35px;
+    }
+
+    .facility-card h3 {
+      margin-top: 0;
+    }
+
+    .status-message {
+      margin: 12px 0;
+      color: #475569;
+    }
+
+    .request-card p {
+      overflow-wrap: anywhere;
+    }
+
+    .requests-nav {
+      gap: 18px;
+    }
+
+    @media (max-width: 650px) {
+      .requests-nav {
+        display: none;
+      }
+
+      .requests-nav.open {
+        display: flex;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="header">
+    <div class="container nav">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">♥</span>
+        <span>Lifeline.<small> DONATE • CONNECT • SAVE</small></span>
+      </a>
+      <button class="menu-toggle" id="requestMenuToggle" aria-label="Open navigation">☰</button>
+      <nav class="requests-nav" id="requestsNav">
+        <a href="index.html">Home</a>
+        <a href="index.html#find-donors">Find Donors</a>
+        <a href="smart-match.html">Smart match</a>
+        <a href="requests.html" aria-current="page">Blood Requests</a>
+        <a href="nearby.html">Nearby hospitals</a>
+        <a href="index.html#contact">Contact us</a>
+        <a class="btn btn-outline btn-small" id="profileLink" href="index.html#profile">My profile</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="request-page">
+    <h1>Blood Requests & Emergency Support</h1>
+    <p>Find people who need blood, and locate nearby hospitals and blood banks. Lifeline is not an emergency service; contact the hospital blood bank or local emergency services for urgent medical help.</p>
+    <p id="accountMessage" class="status-message" aria-live="polite"></p>
+
+    <section class="emergency-box">
+      <h2>🚨 Emergency Blood Need</h2>
+      <p>Need blood urgently? Publish a request with the blood group, hospital, and contact details.</p>
+      <button class="primary-btn"
+        onclick="document.getElementById('requestForm').scrollIntoView({behavior:'smooth'})">
+        + Post Emergency Request
+      </button>
+    </section>
+
+    <section class="request-form" id="requestFormSection">
+      <h2>Post a Blood Request</h2>
+      <form id="requestForm">
+        <label for="requestName">Patient / Requester Name</label>
+        <input id="requestName" required maxlength="100"
+          placeholder="Enter name">
+
+        <label for="requestBlood">Blood Group Needed</label>
+        <select id="requestBlood" required>
+          <option value="">Select blood group</option>
+          <option>A+</option><option>A-</option>
+          <option>B+</option><option>B-</option>
+          <option>AB+</option><option>AB-</option>
+          <option>O+</option><option>O-</option>
+        </select>
+
+        <label for="requestLocation">Hospital Name / Area</label>
+        <input id="requestLocation" required maxlength="180"
+          placeholder="Hospital name and area">
+
+        <label for="requestCity">City</label>
+        <input id="requestCity" required maxlength="100"
+          placeholder="e.g. Bengaluru">
+
+        <label for="requestUnits">Units Required</label>
+        <input id="requestUnits" type="number" min="1" max="20"
+          value="1" required>
+
+        <label for="requestUrgency">When is blood needed?</label>
+        <select id="requestUrgency" required>
+          <option value="">Select urgency</option>
+          <option value="1">Within 1 hour</option>
+          <option value="2">Within 2 hours</option>
+          <option value="3">Within 3 hours</option>
+          <option value="4">Within 4 hours</option>
+          <option value="5">Within 5 hours</option>
+          <option value="6">Within 6 hours</option>
+          <option value="7">Within 7 hours</option>
+          <option value="8">Within 8 hours</option>
+          <option value="9">Within 9 hours</option>
+          <option value="10">Within 10 hours</option>
+          <option value="11">Within 11 hours</option>
+          <option value="12">Within 12 hours</option>
+          <option value="13">Within 13 hours</option>
+          <option value="14">Within 14 hours</option>
+          <option value="15">Within 15 hours</option>
+          <option value="16">Within 16 hours</option>
+          <option value="17">Within 17 hours</option>
+          <option value="18">Within 18 hours</option>
+          <option value="19">Within 19 hours</option>
+          <option value="20">Within 20 hours</option>
+          <option value="21">Within 21 hours</option>
+          <option value="22">Within 22 hours</option>
+          <option value="23">Within 23 hours</option>
+          <option value="24">Within 24 hours</option>
+        </select>
+
+        <label for="requestPhone">Requester Mobile Number (optional)</label>
+        <input id="requestPhone" type="tel" inputmode="tel" maxlength="25"
+          placeholder="Include country code, e.g. +91 98765 43210">
+        <p class="form-hint">Private by default. Shared with matching email recipients only if you check the consent box.</p>
+        <label style="display:flex;gap:10px;align-items:center;margin-bottom:15px">
+          <input id="requestSharePhone" type="checkbox" style="width:auto;margin:0">
+          I consent to share this number with eligible donors who opted in to request emails.
+        </label>
+
+        <label for="requestDetails">Additional Details</label>
+        <textarea id="requestDetails" rows="3" maxlength="500"
+          placeholder="Optional details"></textarea>
+
+        <label style="display:flex;gap:10px;align-items:center;margin-bottom:15px">
+          <input id="requestEmergency" type="checkbox"
+            style="width:auto;margin:0">
+          Mark as emergency
+        </label>
+
+        <button class="primary-btn" type="submit">Publish Request</button>
+        <p id="requestMessage" class="status-message" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section>
+      <h2 class="section-title">All Blood Requests</h2>
+      <div class="filter-box">
+        <label for="searchRequest">Search by hospital, name, or city</label>
+        <input id="searchRequest" placeholder="Search requests...">
+
+        <label for="filterBlood">Filter by blood group</label>
+        <select id="filterBlood">
+          <option value="">All blood groups</option>
+          <option>A+</option><option>A-</option>
+          <option>B+</option><option>B-</option>
+          <option>AB+</option><option>AB-</option>
+          <option>O+</option><option>O-</option>
+        </select>
+
+        <label for="filterUrgency">Request type</label>
+        <select id="filterUrgency">
+          <option value="all">All requests</option>
+          <option value="emergency">Emergency only</option>
+          <option value="normal">Non-emergency</option>
+        </select>
+      </div>
+
+      <p id="requestCount" class="muted">Loading requests...</p>
+      <div id="requestList" class="request-list"></div>
+    </section>
+
+    <section id="my-requests">
+      <h2 class="section-title">Manage my requests</h2>
+      <p class="muted">Review, edit or close requests you created. Closed requests no longer appear in the public list.</p>
+      <div id="myRequestList" class="request-list"></div>
+    </section>
+
+    <section>
+      <h2 class="section-title">Nearby Hospitals & Blood Banks</h2>
+      <p>Allow location access to find mapped hospitals and blood banks near you, or use the <a href="nearby.html">Nearby facilities page</a>. Your coordinates are sent to Lifeline's facility-search service and OpenStreetMap for the search; Lifeline does not save them.</p>
+
+      <button id="findFacilities" class="primary-btn">
+        📍 Find Near Me
+      </button>
+      <p id="facilityMessage" class="status-message" aria-live="polite"></p>
+      <div id="facilityList" class="facility-list"></div>
+    </section>
+  </main>
+
+  <script>
+    const supabaseConfig = window.LIFELINE_SUPABASE_CONFIG;
+    const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey && window.supabase);
+    const supabaseClient = hasSupabaseConfig
+      ? window.supabase.createClient(supabaseConfig.url, supabaseConfig.anonKey)
+      : null;
+    let currentUser = null;
+    let cachedRequests = [];
+    let myRequests = [];
+    let editingRequestId = null;
+    const requestForm = document.getElementById("requestForm");
+    const requestList = document.getElementById("requestList");
+    const requestMessage = document.getElementById("requestMessage");
+
+    const profileLink = document.getElementById("profileLink");
+    document.getElementById("requestMenuToggle").addEventListener("click", () => {
+      document.getElementById("requestsNav").classList.toggle("open");
+    });
+
+    async function offerHelp(requestId) {
+      if (!currentUser) {
+        document.getElementById("accountMessage").innerHTML = 'Log in on the <a href="index.html#login">Lifeline home page</a> to email the request owner.';
+        return;
+      }
+      try {
+        const {data, error} = await supabaseClient.functions.invoke("notify-request-owner", {body: {requestId}});
+        if (error) throw error;
+        if (!data?.sent) throw new Error(data?.message || "Your offer was not sent.");
+        document.getElementById("accountMessage").textContent = "Your offer was emailed to the request owner. Your phone is included only if you chose to share it in your donor profile.";
+      } catch (error) {
+        document.getElementById("accountMessage").textContent = `Could not email your offer: ${error.message}`;
+      }
+    }
+
+    async function reportItem(targetType, targetId) {
+      if (!currentUser) {
+        document.getElementById("accountMessage").innerHTML = 'Log in on the <a href="index.html#login">Lifeline home page</a> to report content.';
+        return;
+      }
+      const reason = window.prompt("Choose a reason: misleading, spam, unsafe, or other");
+      if (reason === null) return;
+      const normalizedReason = reason.trim().toLowerCase();
+      if (!["misleading", "spam", "unsafe", "other"].includes(normalizedReason)) {
+        document.getElementById("accountMessage").textContent = "Choose misleading, spam, unsafe, or other as the report reason.";
+        return;
+      }
+      const details = window.prompt("Optional details (maximum 500 characters):") || "";
+      if (details.length > 500) {
+        document.getElementById("accountMessage").textContent = "Report details must be 500 characters or fewer.";
+        return;
+      }
+      try {
+        const {error} = await supabaseClient.from("content_reports").insert({
+          reporter_id: currentUser.id, target_type: targetType, target_id: String(targetId),
+          reason: normalizedReason, details: details.trim() || null
+        });
+        if (error?.code === "23505") throw new Error("You have already reported this item.");
+        if (error) throw error;
+        document.getElementById("accountMessage").textContent = "Report sent for moderator review.";
+      } catch (error) {
+        document.getElementById("accountMessage").textContent = `Could not send report: ${error.message}`;
+      }
+    }
+    document.querySelectorAll("#requestsNav a").forEach(link =>
+      link.addEventListener("click", () => document.getElementById("requestsNav").classList.remove("open"))
+    );
+
+    function escapeHTML(value) {
+      return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;",
+        '"': "&quot;", "'": "&#39;"
+      })[char]);
+    }
+
+    function renderRequests() {
+      const search = document.getElementById("searchRequest").value.trim().toLowerCase();
+      const blood = document.getElementById("filterBlood").value;
+      const type = document.getElementById("filterUrgency").value;
+
+      const all = cachedRequests.filter(r => r.status === "Open" && (!r.neededBy || new Date(r.neededBy).getTime() > Date.now())).sort((a, b) => {
+        const emergencyDiff = Number(Boolean(b.emergency)) - Number(Boolean(a.emergency));
+        if (emergencyDiff) return emergencyDiff;
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      });
+
+      const filtered = all.filter(r => {
+        const text = [r.name, r.hospital, r.city, r.details].join(" ").toLowerCase();
+        const emergency = Boolean(r.emergency) || Number(r.urgency) <= 2;
+
+        return (!search || text.includes(search)) &&
+          (!blood || r.blood === blood) &&
+          (type === "all" || (type === "emergency" && emergency) ||
+            (type === "normal" && !emergency));
+      });
+
+      document.getElementById("requestCount").textContent =
+        `${filtered.length} open request(s) shown • ${all.length} open request(s) total`;
+
+      if (!filtered.length) {
+        requestList.innerHTML = `
+          <div class="facility-card">
+            <h3>No requests found</h3>
+            <p>Try another filter or publish a new blood request.</p>
+          </div>`;
+        return;
+      }
+
+      requestList.innerHTML = filtered.map(r => {
+        const emergency = Boolean(r.emergency) || Number(r.urgency) <= 2;
+        const mapsQuery = encodeURIComponent(`${r.hospital || ""} ${r.city || ""}`);
+
+        return `
+          <article class="request-card ${emergency ? "emergency" : ""}">
+            ${emergency ? '<p class="urgent-label">🚨 EMERGENCY BLOOD NEED</p>' : ""}
+            <span class="blood-badge">${escapeHTML(r.blood || "Blood group not specified")}</span>
+            <h3>${escapeHTML(r.name || "Requester")}</h3>
+            ${r.reviewed ? '<span class="reviewed-badge">✓ Details reviewed</span>' : ""}
+            <p><strong>Hospital:</strong> ${escapeHTML(r.hospital || "Not specified")}</p>
+            <p><strong>City:</strong> ${escapeHTML(r.city || "Not specified")}</p>
+            <p><strong>Units needed:</strong> ${escapeHTML(r.units || 1)}</p>
+            <p><strong>Needed:</strong> Within ${escapeHTML(r.urgency || 24)} hour(s)</p>
+            <p><strong>Status:</strong> ${escapeHTML(r.status || "Open")}</p>
+            ${r.details ? `<p>${escapeHTML(r.details)}</p>` : ""}
+            <p><a target="_blank" rel="noopener noreferrer"
+              href="https://www.google.com/maps/search/?api=1&query=${mapsQuery}">
+              View hospital on map ↗
+            </a></p>
+            <button class="secondary-btn" type="button" data-offer-help="${escapeHTML(r.id)}">I may be able to help</button>
+            <button class="secondary-btn" type="button" data-report-kind="request" data-report-id="${escapeHTML(r.id)}">Report request</button>
+          </article>`;
+      }).join("");
+      requestList.querySelectorAll("[data-offer-help]").forEach(button =>
+        button.addEventListener("click", () => offerHelp(button.dataset.offerHelp))
+      );
+      requestList.querySelectorAll("[data-report-kind]").forEach(button =>
+        button.addEventListener("click", () => reportItem(button.dataset.reportKind, button.dataset.reportId))
+      );
+    }
+
+    function renderMyRequests() {
+      const container = document.getElementById("myRequestList");
+      if (!currentUser) {
+        container.innerHTML = `<div class="facility-card"><p>Log in to Lifeline to view and manage your requests.</p><a class="secondary-btn" href="index.html#login">Log in</a></div>`;
+        return;
+      }
+      if (!myRequests.length) {
+        container.innerHTML = `<div class="facility-card"><p>You have not posted any requests yet.</p></div>`;
+        return;
+      }
+      container.innerHTML = myRequests.map(request => `
+        <article class="request-card">
+          <span class="blood-badge">${escapeHTML(request.blood)}</span>
+          <h3>${escapeHTML(request.name)}</h3>
+          <p>${escapeHTML(request.hospital)}, ${escapeHTML(request.city)}</p>
+          <p><strong>Status:</strong> ${escapeHTML(request.status)}</p>
+          ${request.status === "Open" ? `<a class="secondary-btn" href="requests.html?edit=${encodeURIComponent(request.id)}#requestFormSection">Edit</a>` : ""}
+          <button class="secondary-btn" type="button" data-toggle-status="${escapeHTML(request.id)}" data-status="${escapeHTML(request.status)}">${request.status === "Open" ? "Close request" : request.status === "Expired" ? "Renew for 24 hours" : "Reopen request"}</button>
+        </article>`).join("");
+      container.querySelectorAll("[data-toggle-status]").forEach(button =>
+        button.addEventListener("click", () => toggleRequestStatus(button.dataset.toggleStatus, button.dataset.status))
+      );
+    }
+
+    async function loadPageData() {
+      if (!supabaseClient) {
+        throw new Error("Supabase is not configured. Add the project URL and publishable key in supabase-config.js.");
+      }
+      const {data: {session}, error: sessionError} = await supabaseClient.auth.getSession();
+      if (sessionError) throw sessionError;
+      currentUser = session?.user || null;
+      if (currentUser) {
+        profileLink.textContent = "My profile";
+        const {data: owned, error: ownError} = await supabaseClient.from("blood_requests")
+          .select("id,user_id,blood_group,hospital,city,units,needed_by,emergency,details,status,reviewed_at,created_at,updated_at")
+          .eq("user_id", currentUser.id).order("created_at", {ascending: false});
+        if (ownError) throw ownError;
+        myRequests = (owned || []).map(toPageRequest);
+        const {data: openRequests, error: publicError} = await supabaseClient.from("open_blood_requests")
+          .select("id,patient_name,blood_group,hospital,city,units,needed_by,emergency,details,status,reviewed,created_at")
+          .order("created_at", {ascending: false});
+        if (publicError) throw publicError;
+        cachedRequests = (openRequests || []).map(toPageRequest);
+        if (myRequests.length) {
+          const {data: contacts, error: contactsError} = await supabaseClient.from("request_contacts")
+            .select("request_id,patient_name,phone,share_phone").eq("user_id", currentUser.id);
+          if (contactsError) throw contactsError;
+          const byRequestId = new Map((contacts || []).map(contact => [contact.request_id, contact]));
+          myRequests = myRequests.map(item => ({
+            ...item,
+            name: byRequestId.get(item.id)?.patient_name || "Private requester",
+            phone: byRequestId.get(item.id)?.phone || "",
+            sharePhone: Boolean(byRequestId.get(item.id)?.share_phone)
+          }));
+        }
+      } else {
+        const {data, error} = await supabaseClient.from("open_blood_requests")
+          .select("id,patient_name,blood_group,hospital,city,units,needed_by,emergency,details,status,reviewed,created_at")
+          .order("created_at", {ascending: false});
+        if (error) throw error;
+        cachedRequests = (data || []).map(toPageRequest);
+        myRequests = [];
+      }
+      document.getElementById("accountMessage").innerHTML = currentUser
+        ? "Signed in. New requests will be saved to your Lifeline account."
+        : 'To post or manage requests, <a href="index.html#join"><strong>sign in or create a Lifeline account</strong></a>.';
+      renderRequests();
+      renderMyRequests();
+    }
+
+    function toPageRequest(request) {
+      const neededBy = request.needed_by || (request.created_at
+        ? new Date(new Date(request.created_at).getTime() + 24 * 3600000).toISOString()
+        : null);
+      const expired = request.status === "open" && neededBy && new Date(neededBy).getTime() <= Date.now();
+      const remainingHours = neededBy
+        ? Math.max(1, Math.ceil((new Date(neededBy).getTime() - Date.now()) / 3600000))
+        : 24;
+      return {
+        id: request.id,
+        user_id: request.user_id || null,
+        name: request.patient_name || "Requester",
+        blood: request.blood_group || "",
+        hospital: request.hospital || "",
+        city: request.city || "",
+        units: request.units || 1,
+        urgency: remainingHours,
+        details: request.details || "",
+        emergency: Boolean(request.emergency) || remainingHours <= 2,
+        createdAt: request.created_at || new Date().toISOString(),
+        status: expired ? "Expired" : request.status === "open" ? "Open" : request.status === "fulfilled" ? "Fulfilled" : "Closed",
+        neededBy,
+        reviewed: Boolean(request.reviewed || request.reviewed_at)
+      };
+    }
+
+    async function toggleRequestStatus(id, status) {
+      if (!currentUser || !supabaseClient) return;
+      const reopening = status !== "Open";
+      const nextStatus = status === "Open" ? "cancelled" : "open";
+      try {
+        const update = reopening ? {status: nextStatus, needed_by: new Date(Date.now() + 24 * 3600000).toISOString()} : {status: nextStatus};
+        const {error} = await supabaseClient.from("blood_requests").update(update)
+          .eq("id", id).eq("user_id", currentUser.id);
+        if (error) throw error;
+        await loadPageData();
+        if (reopening) document.getElementById("accountMessage").textContent = "Request reopened for 24 hours.";
+      } catch (error) {
+        document.getElementById("accountMessage").textContent = `Could not update request: ${error.message}`;
+      }
+    }
+
+    async function editRequest(id) {
+      const record = myRequests.find(item => String(item.id) === String(id));
+      if (!record || record.status !== "Open") {
+        document.getElementById("accountMessage").textContent = "Only your open requests can be edited.";
+        return;
+      }
+      editingRequestId = record.id;
+      document.getElementById("requestName").value = record.name;
+      document.getElementById("requestBlood").value = record.blood;
+      document.getElementById("requestLocation").value = record.hospital;
+      document.getElementById("requestCity").value = record.city;
+      document.getElementById("requestUnits").value = record.units;
+      document.getElementById("requestUrgency").value = Math.max(1, Math.min(24, record.urgency));
+      document.getElementById("requestEmergency").checked = record.emergency;
+      document.getElementById("requestPhone").value = record.phone || "";
+      document.getElementById("requestSharePhone").checked = Boolean(record.sharePhone);
+      document.getElementById("requestDetails").value = record.details;
+      requestForm.querySelector('[type="submit"]').textContent = "Save changes";
+      requestForm.scrollIntoView({behavior: "smooth"});
+    }
+
+    document.getElementById("myRequestList").addEventListener("click", event => {
+      const editLink = event.target.closest('a[href*="edit="]');
+      if (!editLink) return;
+      event.preventDefault();
+      const id = new URL(editLink.href).searchParams.get("edit");
+      editRequest(id);
+    });
+
+    requestForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!currentUser) {
+        requestMessage.innerHTML = 'Sign in or create an account on the <a href="index.html#join">Lifeline home page</a> before posting.';
+        return;
+      }
+
+      const urgency = Number(document.getElementById("requestUrgency").value);
+      const emergency = document.getElementById("requestEmergency").checked || urgency <= 2;
+      const phone = document.getElementById("requestPhone").value.trim();
+      const phoneDigits = phone.replace(/\D/g, "").length;
+      if (phoneDigits > 0 && (phoneDigits < 7 || phoneDigits > 15)) {
+        requestMessage.textContent = "Enter a valid mobile number with 7 to 15 digits, or leave it blank.";
+        return;
+      }
+      if (document.getElementById("requestSharePhone").checked && !phone) {
+        requestMessage.textContent = "Enter a phone number before consenting to share it.";
+        return;
+      }
+
+      const request = {
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+        user_id: currentUser.id,
+        name: document.getElementById("requestName").value.trim(),
+        blood: document.getElementById("requestBlood").value,
+        hospital: document.getElementById("requestLocation").value.trim(),
+        city: document.getElementById("requestCity").value.trim(),
+        units: Number(document.getElementById("requestUnits").value),
+        urgency,
+        phone,
+        sharePhone: document.getElementById("requestSharePhone").checked,
+        details: document.getElementById("requestDetails").value.trim(),
+        emergency,
+        createdAt: new Date().toISOString(),
+        status: "Open"
+      };
+      const wasEditing = Boolean(editingRequestId);
+      let notificationError = false;
+      let contactSaveError = false;
+      let notificationStatus = wasEditing
+        ? "Updated request; no new email alerts were sent."
+        : "No opted-in matching donor email alerts are available.";
+
+      try {
+        const record = {
+          user_id: currentUser.id,
+          blood_group: request.blood,
+          hospital: request.hospital,
+          city: request.city,
+          units: request.units,
+          needed_by: new Date(Date.now() + urgency * 3600000).toISOString(),
+          emergency: request.emergency,
+          details: request.details || null,
+          status: "open"
+        };
+        if (editingRequestId) {
+          const {error} = await supabaseClient.from("blood_requests").update(record)
+            .eq("id", editingRequestId).eq("user_id", currentUser.id);
+          if (error) throw error;
+          const {error: contactError} = await supabaseClient.from("request_contacts").upsert({
+            request_id: editingRequestId,
+            user_id: currentUser.id,
+            patient_name: request.name,
+            phone: phone || null,
+            share_phone: request.sharePhone
+          }, {onConflict: "request_id"});
+          if (contactError) {
+            contactSaveError = true;
+            console.error("Request updated, but its private contact details were not saved:", contactError);
+          }
+        } else {
+          const {data, error} = await supabaseClient.from("blood_requests").insert(record).select("id").single();
+          if (error) throw error;
+          const {error: contactError} = await supabaseClient.from("request_contacts").upsert({
+            request_id: data.id,
+            user_id: currentUser.id,
+            patient_name: request.name,
+            phone: phone || null,
+            share_phone: request.sharePhone
+          }, {onConflict: "request_id"});
+          if (contactError) {
+            contactSaveError = true;
+            console.error("Request saved, but its private contact details were not saved:", contactError);
+          }
+          const {data: notificationData, error: notifyError} = await supabaseClient.functions.invoke("notify-blood-request", {body: {requestId: data.id}});
+          if (notifyError) {
+            notificationError = true;
+            console.warn("Request saved, but email alerts were not sent:", notifyError);
+          } else notificationStatus = notificationData?.sent
+            ? `${notificationData.sent} opted-in matching donor(s) emailed.`
+            : notificationData?.message || notificationStatus;
+          const {error: historyError} = await supabaseClient.from("activity_history").insert({
+            user_id: currentUser.id,
+            record_type: "request",
+            title: "Blood request published",
+            details: `${request.blood} needed at ${request.hospital}`
+          });
+          if (historyError) console.warn("Request saved, but activity history was not recorded:", historyError);
+        }
+      } catch (error) {
+        console.error("Could not save the blood request:", error);
+        requestMessage.textContent = `Could not save request: ${error.message || "Please try again."}`;
+        return;
+      }
+
+      requestMessage.textContent = contactSaveError
+        ? "Request saved, but private contact details could not be updated. Edit the request and try again."
+        : notificationError
+        ? "Request saved to your account, but email alerts could not be sent. Please contact Lifeline support."
+        : `${wasEditing ? "Request updated" : "Request saved"} to your Lifeline account. ${notificationStatus}`;
+      editingRequestId = null;
+      requestForm.reset();
+      requestForm.querySelector('[type="submit"]').textContent = "Publish Request";
+      await loadPageData();
+    });
+
+    ["searchRequest", "filterBlood", "filterUrgency"].forEach(id => {
+      document.getElementById(id).addEventListener("input", renderRequests);
+      document.getElementById(id).addEventListener("change", renderRequests);
+    });
+
+    // Find nearby hospitals and blood banks using OpenStreetMap data.
+    document.getElementById("findFacilities").addEventListener("click", () => {
+      const message = document.getElementById("facilityMessage");
+      const list = document.getElementById("facilityList");
+
+      if (!navigator.geolocation) {
+        message.textContent = "Your browser does not support location access.";
+        return;
+      }
+
+      message.textContent = "Getting your location...";
+      list.innerHTML = "";
+
+      navigator.geolocation.getCurrentPosition(async position => {
+        const { latitude, longitude } = position.coords;
+
+        message.textContent = "Searching nearby hospitals and blood banks...";
+
+        try {
+          if (!supabaseConfig?.url || !supabaseConfig?.anonKey) {
+            throw new Error("Supabase is not configured. Add the project URL and publishable key to supabase-config.js.");
+          }
+          const response = await fetch(
+            `${supabaseConfig.url.replace(/\/$/, "")}/functions/v1/nearby-facilities`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "apikey": supabaseConfig.anonKey
+              },
+              body: JSON.stringify({ latitude, longitude }),
+              signal: AbortSignal.timeout(35000)
+            }
+          );
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || `Facility search returned HTTP ${response.status}.`);
+          if (!Array.isArray(data.elements)) throw new Error("Facility search returned an invalid response.");
+
+          const places = (data.elements || []).map(place => {
+            const lat = place.lat ?? place.center?.lat;
+            const lon = place.lon ?? place.center?.lon;
+            const tags = place.tags || {};
+            return {
+              name: tags.name || tags["name:en"] || "Unnamed medical facility",
+              type: tags.healthcare === "blood_bank" ||
+                tags.amenity === "blood_bank" ? "Blood bank" :
+                tags.amenity === "hospital" ? "Hospital" : "Clinic",
+              address: [
+                tags["addr:street"],
+                tags["addr:suburb"],
+                tags["addr:city"]
+              ].filter(Boolean).join(", "),
+              lat, lon
+            };
+          }).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+
+          const unique = [...new Map(places.map(p =>
+            [`${p.name}|${p.lat}|${p.lon}`, p]
+          )).values()];
+
+          unique.sort((a, b) =>
+            distanceKm(latitude, longitude, a.lat, a.lon) -
+            distanceKm(latitude, longitude, b.lat, b.lon)
+          );
+
+          if (!unique.length) {
+            message.textContent = "No mapped facilities found nearby. Try Google Maps.";
+            list.innerHTML = `<p><a target="_blank" rel="noopener"
+              href="https://www.google.com/maps/search/hospitals+and+blood+banks+near+me/">
+              Search hospitals and blood banks on Google Maps ↗</a></p>`;
+            return;
+          }
+
+          message.textContent =
+            `${unique.length} mapped facilities found within approximately 15 km.`;
+
+          list.innerHTML = unique.map(place => {
+            const distance = distanceKm(latitude, longitude, place.lat, place.lon);
+            const directions =
+              `https://www.google.com/maps/dir/?api=1&origin=${latitude},${longitude}&destination=${place.lat},${place.lon}`;
+
+            return `
+              <article class="facility-card">
+                <p class="muted">${escapeHTML(place.type)} • ${distance.toFixed(1)} km away</p>
+                <h3>${escapeHTML(place.name)}</h3>
+                <p>${escapeHTML(place.address || "Address not listed on OpenStreetMap")}</p>
+                <a class="secondary-btn" target="_blank" rel="noopener noreferrer"
+                  href="${directions}">Get directions ↗</a>
+              </article>`;
+          }).join("");
+        } catch (error) {
+          message.textContent = "Could not load map data. Check your internet and try again.";
+          list.innerHTML = `<p><a target="_blank" rel="noopener noreferrer"
+            href="https://www.google.com/maps/search/hospitals+and+blood+banks+near+me/">
+            Open Google Maps to find nearby facilities ↗</a></p>`;
+        }
+      }, error => {
+        message.textContent =
+          "Location permission was denied or unavailable. Allow location access in your browser settings.";
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    });
+
+    function distanceKm(lat1, lon1, lat2, lon2) {
+      const rad = n => n * Math.PI / 180;
+      const dLat = rad(lat2 - lat1);
+      const dLon = rad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(rad(lat1)) * Math.cos(rad(lat2)) *
+        Math.sin(dLon / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    loadPageData().then(() => {
+      const editId = new URLSearchParams(location.search).get("edit");
+      if (editId) editRequest(editId);
+    }).catch(error => {
+      console.error("Could not load Lifeline request data:", error);
+      document.getElementById("accountMessage").textContent = `Could not load requests: ${error.message}`;
+      requestList.innerHTML = `<div class="facility-card">Request data could not be loaded. Please refresh or try again later.</div>`;
+    });
+  </script>
+</body>
+</html>
