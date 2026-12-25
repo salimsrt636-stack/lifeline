@@ -28,12 +28,13 @@ A responsive HTML/CSS/JavaScript blood donor community project. It includes:
 
 The only community participants are donors and recipients. A hospital or clinic is a meeting location. The directory lists volunteers, and a peer confirmation records what both participants report. Neither represents verified blood inventory.
 
-For a fresh project apply the following scripts in order. On an existing installation apply the missing updates. Always apply the peer migration last after re-running a baseline script.
+For a fresh project apply the following scripts in order. On an existing installation apply the missing updates. Apply the donor permissions repair after the peer migration.
 
 1. `supabase-schema.sql`
 2. `supabase/dashboard.sql`
 3. `supabase/response.sql`
 4. `supabase/migrations/202612240001_peer.sql`
+5. `supabase/migrations/202612250001_donor_permissions.sql`
 
 Enable pg_cron before steps 3 and 4 for unattended SOS expansion and expiry cleanup. Without it the recipient dashboard retries alerts when open, and expired positions and messages are filtered at read time. Confirm that the scheduled job `lifeline-peer-minute` runs and the Supabase Realtime publication includes `public.inbox`. Redeploy both email functions after applying the migration. Realtime uses inbox events to refresh private conversations with polling as a fallback.
 
@@ -59,6 +60,8 @@ Open `response.html` or use the SOS button. See [the two-account walkthrough](HA
 ## Dashboard setup
 
 After applying `supabase-schema.sql`, run `supabase/dashboard.sql` and then `supabase/response.sql` in the same Supabase SQL Editor before publishing the frontend. Existing dashboard installations also need this update. The dashboard SQL repairs older private requester-contact tables by ensuring `patient_name` exists and `phone` remains optional. If request publishing reports that `request_contacts.patient_name` does not exist, rerun `supabase/dashboard.sql` in the SQL Editor, then retry. The dashboard migration reloads PostgREST's schema cache after creating its RPCs; if `public.my_offers()` is unavailable, the dashboard still loads its other panels, but offer details remain unavailable until you rerun `supabase/dashboard.sql` and reload the page. All request forms use `save_blood_request` to save the listing, private contact and activity together. Redeploy `notify-request-owner` and `notify-blood-request` to apply the listing visibility checks. Older email activity stays in profile history. The new offer tracker starts with offers submitted through this dashboard release.
+
+If saving a donor profile reports `permission denied for table donors`, run `supabase/migrations/202612250001_donor_permissions.sql` in Supabase **SQL Editor** after the other setup scripts, then reload the app and try again. It restores the authenticated user's own-row policies and only the column grants needed to save a donor profile; it does not grant broad access to moderator-controlled columns.
 
 - Sign in and open **Dashboard** to pause or resume availability, log completed donations privately, manage offers, and mark requests fulfilled or cancelled. Donor profile edits and accepted offers never count as completed donations.
 - Open requests on the dashboard include **Find potential donors**, which opens Smart Match with that request's blood group and city prefilled.
@@ -169,14 +172,13 @@ The login form supports resending signup confirmation and requesting a password 
 
 ## Hosting
 
-The repository includes a GitHub Actions workflow that deploys the static frontend to GitHub Pages when `main` is updated, or when started manually from the Actions tab.
+The repository includes a GitHub Actions workflow that tests and deploys the static frontend to GitHub Pages when `main` is updated, or when started manually from the Actions tab. The workflow attempts to enable GitHub Pages automatically; if GitHub refuses, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** once.
 
 1. Configure `supabase-config.js` with the project URL and public publishable/anon key. Never add a service-role key or provider secret to this file.
-2. In the GitHub repository, open **Settings → Pages** and set the build and deployment source to **GitHub Actions**.
-3. Push to the `main` branch or run **Deploy Lifeline to GitHub Pages** from the Actions tab. The workflow publishes only the frontend pages, JavaScript, stylesheet and Supabase browser configuration; it does not publish schema, tests, or Edge Function source.
+2. Push to the `main` branch or run **Deploy Lifeline to GitHub Pages** from the Actions tab. The workflow publishes only the frontend pages, JavaScript, stylesheet and Supabase browser configuration; it does not publish schema, tests, or Edge Function source.
 4. Add the deployed HTTPS site URL to Supabase Authentication URL Configuration.
 
-GitHub Pages only hosts the frontend: apply `supabase-schema.sql`, `supabase/dashboard.sql` and `supabase/response.sql` in order and deploy Supabase Edge Functions separately. You can also host the static files on Cloudflare Pages or another static host; no build command is needed.
+GitHub Pages only hosts the frontend: apply `supabase-schema.sql`, `supabase/dashboard.sql`, `supabase/response.sql` and the migrations in order, then deploy Supabase Edge Functions separately. You can also host the static files on Cloudflare Pages or another static host; no build command is needed.
 
 Run the local checks with `npm test`. This includes browser simulations using jsdom and transactional PostgreSQL tests using PGlite with simulated Supabase identities. GitHub Actions runs the same Node.js checks for pushes and pull requests. These checks validate JavaScript syntax and important configuration/access-control invariants; they do not replace a live Supabase test with separate accounts.
 

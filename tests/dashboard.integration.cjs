@@ -30,6 +30,9 @@ async function test() {
   const peerMigration=fs.readFileSync("supabase/migrations/202612240001_peer.sql","utf8");
   await sql(peerMigration);
   await sql(peerMigration);
+  const donorPermissions=fs.readFileSync("supabase/migrations/202612250001_donor_permissions.sql","utf8");
+  await sql(donorPermissions);
+  await sql(donorPermissions);
   await sql(`insert into auth.users(id) values(${uid(1)}),(${uid(2)}),(${uid(3)});
     insert into blood_requests(id,user_id,blood_group,hospital,city) values(${uid(4)},${uid(1)},'A+','Test','Test');
     set role authenticated;`);

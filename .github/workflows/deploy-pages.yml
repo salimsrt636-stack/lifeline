@@ -26,6 +26,8 @@ jobs:
       - name: Run project checks
         run: npm test
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Prepare static site
         run: |
           mkdir -p _site/assets/js

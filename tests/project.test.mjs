@@ -157,6 +157,23 @@ test("donor photos have public display but owner-scoped storage writes", async (
   assert.match(deletion, /avatarStorage\.list\(user\.id/);
 });
 
+test("donor permission repair keeps profile writes owner-scoped and column-limited", async () => {
+  const [migration, readme] = await Promise.all([
+    read("supabase/migrations/202612250001_donor_permissions.sql"), read("README.md")
+  ]);
+  assert.match(migration, /create policy donors_insert_own[\s\S]*?auth\.uid\(\) = user_id/);
+  assert.match(migration, /create policy donors_update_own[\s\S]*?auth\.uid\(\) = user_id/);
+  assert.match(migration, /revoke select on public\.donors from public, anon, authenticated/);
+  assert.match(migration, /revoke insert, update, delete on public\.donors from public, anon, authenticated/);
+  assert.match(migration, /revoke insert \(id, reviewed_at, moderation_hidden, created_at, updated_at, location_saved_at\)/);
+  assert.match(migration, /revoke update \(id, reviewed_at, moderation_hidden, created_at, updated_at, location_saved_at\)/);
+  assert.match(migration, /grant insert \(user_id, display_name, avatar_path, avatar_key, blood_group, city, phone, share_phone, receive_request_emails, available, note, latitude, longitude\)/);
+  assert.match(migration, /grant update \(user_id, display_name, avatar_path, avatar_key, blood_group, city, phone, share_phone, receive_request_emails, available, note, latitude, longitude\)/);
+  assert.match(migration, /grant delete on public\.donors to authenticated/);
+  assert.match(migration, /notify pgrst, 'reload schema'/);
+  assert.match(readme, /permission denied for table donors[\s\S]*?202612250001_donor_permissions\.sql/);
+});
+
 test("GitHub Pages workflow deploys only the static frontend", async () => {
   const [workflow, readme] = await Promise.all([
     read(".github/workflows/deploy-pages.yml"), read("README.md")
@@ -165,6 +182,7 @@ test("GitHub Pages workflow deploys only the static frontend", async () => {
   assert.match(workflow, /actions\/upload-pages-artifact@v3/);
   assert.match(workflow, /actions\/deploy-pages@v4/);
   assert.match(workflow, /run: npm test/);
+  assert.match(workflow, /enablement: true/);
   assert.match(workflow, /cp index\.html requests\.html smart-match\.html nearby\.html moderation\.html styles\.css app\.js supabase-config\.js _site\//);
   assert.match(workflow, /mkdir -p _site\/assets\/js/);
   assert.match(workflow, /cp assets\/js\/nearby\.js _site\/assets\/js\/nearby\.js/);
