@@ -172,7 +172,7 @@ The login form supports resending signup confirmation and requesting a password 
 
 ## Hosting
 
-The repository includes a GitHub Actions workflow that tests and deploys the static frontend to GitHub Pages when `main` is updated, or when started manually from the Actions tab. The workflow attempts to enable GitHub Pages automatically; if GitHub refuses, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** once.
+The repository includes a GitHub Actions workflow that tests and deploys the static frontend to GitHub Pages when `main` is updated, or when started manually from the Actions tab. The workflow attempts to enable GitHub Pages automatically; if GitHub refuses, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** once, then rerun the deployment workflow.
 
 1. Configure `supabase-config.js` with the project URL and public publishable/anon key. Never add a service-role key or provider secret to this file.
 2. Push to the `main` branch or run **Deploy Lifeline to GitHub Pages** from the Actions tab. The workflow publishes only the frontend pages, JavaScript, stylesheet and Supabase browser configuration; it does not publish schema, tests, or Edge Function source.
