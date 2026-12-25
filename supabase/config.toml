@@ -1,2 +1,6 @@
 [functions.nearby-facilities]
 verify_jwt = false
+
+[functions.push-inbox]
+# The webhook must supply the private x-lifeline-hook header.
+verify_jwt = false

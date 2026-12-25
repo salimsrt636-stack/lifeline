@@ -1,0 +1,23 @@
+.network-note{background:#772134;color:white;padding:10px;text-align:center;font-weight:700}
+#sosOptWrap{display:flex;gap:10px;align-items:center;font-size:14px}
+#sosOptWrap input{width:18px;height:18px;flex-shrink:0}
+#voiceTools{border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0;background:var(--soft)}
+#voiceTools summary{cursor:pointer;font-size:15px;font-weight:800;color:var(--red)}
+#voiceTools label{display:block;font-weight:700;font-size:13px;margin:12px 0}
+#transcript{padding:12px;display:block;width:100%;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:12px;font:inherit}
+.sos-stage{margin:14px 0;border-left:4px solid var(--red);padding:14px 16px;background:var(--soft);border-radius:10px;font-size:14px}
+.sos-stage p{margin:6px 0}
+#peerChat{width:min(540px,95vw);max-height:92dvh;background:var(--paper);color:var(--ink)}
+#peerChat h2{overflow-wrap:anywhere}
+#messages{background:var(--soft);border-radius:14px;padding:14px;overflow:auto;height:clamp(140px,36dvh,440px);font-size:14px}
+#messages article{padding:10px 15px;margin-bottom:9px;max-width:88%;border:1px solid var(--line);border-radius:16px;width:fit-content;overflow-wrap:anywhere;background:var(--paper)}
+#messages .mine{background:var(--pink);margin-left:auto}
+#messages p{font-size:15px;line-height:1.45;color:var(--ink);white-space:pre-wrap;margin:0}
+#messages small{color:var(--muted);font-size:11px}
+#chatForm,.chat-tools{display:flex;gap:8px;margin-top:12px}
+#chatBody{min-width:0;flex:1;padding:12px;border:1px solid var(--line);border-radius:12px}
+.chat-tools{flex-wrap:wrap}
+.chat-tools button{border:0;background:var(--soft);color:var(--red);padding:9px;border-radius:9px;font-weight:700}
+.chat-tools button:disabled{opacity:.6}
+.report-dialog a{color:var(--red);text-decoration:underline}
+[data-theme=dark] .report-dialog select{color:var(--ink);background:var(--soft)}

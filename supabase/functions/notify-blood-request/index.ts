@@ -46,7 +46,7 @@ Deno.serve(async request => {
   const admin = createClient(supabaseUrl, serviceRoleKey);
   const { data: bloodRequest, error: requestError } = await admin
     .from("blood_requests")
-    .select("id,user_id,blood_group,hospital,city,units,needed_by,emergency,status,created_at")
+    .select("id,user_id,blood_group,hospital,city,units,needed_by,emergency,status,created_at,moderation_hidden")
     .eq("id", requestId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -54,7 +54,7 @@ Deno.serve(async request => {
   const deadline = bloodRequest?.needed_by || (bloodRequest?.created_at
     ? new Date(new Date(bloodRequest.created_at).getTime() + 24 * 60 * 60 * 1000).toISOString()
     : null);
-  if (!bloodRequest || bloodRequest.status !== "open" || (deadline && new Date(deadline).getTime() <= Date.now())) {
+  if (!bloodRequest || bloodRequest.moderation_hidden || bloodRequest.status !== "open" || (deadline && new Date(deadline).getTime() <= Date.now())) {
     return Response.json({ error: "Request not found or no longer open." }, { status: 404, headers: corsHeaders });
   }
 
@@ -75,34 +75,17 @@ Deno.serve(async request => {
     return Response.json({ error: "Could not record the notification attempt." }, { status: 500, headers: corsHeaders });
   }
 
-  const { data: matchingDonors, error: donorsError } = await admin
-    .from("donors")
-    .select("user_id,city")
-    .eq("blood_group", bloodRequest.blood_group)
-    .eq("available", true)
-    .eq("receive_request_emails", true)
-    .neq("user_id", user.id)
-    .limit(500);
-  if (donorsError) {
-    await admin.from("notification_dispatches").update({ status: "failed" }).eq("request_id", requestId);
-    return Response.json({ error: "Could not find matching opted-in donors." }, { status: 500, headers: corsHeaders });
-  }
-  const cityKey = (city: string) => city.split(",")[0].trim().toLocaleLowerCase().replace(/\s+/g, " ");
-  const localDonors = (matchingDonors || []).filter(donor => cityKey(donor.city || "") === cityKey(bloodRequest.city));
-  if (!localDonors.length) {
-    await admin.from("notification_dispatches").update({ status: "no_recipients" }).eq("request_id", requestId);
-    return Response.json({ sent: 0, message: "No available donors in this city have opted in to email alerts." }, { headers: corsHeaders });
-  }
-
-  const donorIds = localDonors.map(donor => donor.user_id);
-  const { data: profiles, error: profilesError } = await admin
-    .from("profiles")
-    .select("id,email")
-    .in("id", donorIds)
-    .not("email", "is", null);
-  if (profilesError) {
-    await admin.from("notification_dispatches").update({ status: "failed" }).eq("request_id", requestId);
-    return Response.json({ error: "Could not load opted-in donor email addresses." }, { status: 500, headers: corsHeaders });
+  // Filter by city, preference and availability in SQL before paging.
+  const profiles: Array<{ id: string; email: string }> = [];
+  for (let offset = 0; ; offset += 250) {
+    const { data, error } = await admin.rpc("email_targets", { p_request: requestId })
+      .range(offset, offset + 249);
+    if (error) {
+      await admin.from("notification_dispatches").update({status:"failed"}).eq("request_id",requestId);
+      return Response.json({error:"Matching donors could not be loaded."},{status:500,headers:corsHeaders});
+    }
+    profiles.push(...(data || []));
+    if (!data || data.length < 250) break;
   }
   if (!profiles?.length) {
     await admin.from("notification_dispatches").update({ status: "no_recipients" }).eq("request_id", requestId);
@@ -120,7 +103,7 @@ Deno.serve(async request => {
   }
 
   const urgency = Math.max(1, Math.ceil((new Date(deadline || Date.now()).getTime() - Date.now()) / 3600000));
-  const listingUrl = siteUrl ? `${siteUrl.replace(/\/$/, "")}/requests.html` : "";
+  const listingUrl = siteUrl ? `${siteUrl.replace(/\/$/, "")}/requests.html?request=${encodeURIComponent(requestId)}` : "";
   const profileUrl = siteUrl ? `${siteUrl.replace(/\/$/, "")}/index.html#email-preferences` : "";
   let sent = 0;
   const failures: string[] = [];
@@ -145,7 +128,7 @@ Deno.serve(async request => {
           from: fromEmail,
           to: [profile.email],
           subject: `${bloodRequest.emergency ? "URGENT " : ""}Blood request: ${bloodRequest.blood_group} needed in ${bloodRequest.city}`,
-          text: `${bloodRequest.emergency ? "URGENT BLOOD REQUEST\n\n" : ""}A Lifeline request may match your donor profile.\n\n${details}\n\n${listingUrl ? `View requests: ${listingUrl}\n\n` : ""}${profileUrl ? `Manage or turn off matching request emails (sign-in required): ${profileUrl}\n\n` : ""}You received this because you opted in to matching request emails.`
+          text: `${bloodRequest.emergency ? "URGENT BLOOD REQUEST\n\n" : ""}A Lifeline request may match your donor profile.\n\n${details}\n\n${listingUrl ? `View this request: ${listingUrl}\n\n` : ""}${profileUrl ? `Manage or turn off matching request emails (sign-in required): ${profileUrl}\n\n` : ""}You received this because you opted in to matching request emails.`
         })
       });
       if (emailResponse.ok) sent += 1;

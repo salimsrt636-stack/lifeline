@@ -21,14 +21,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+      - run: npm ci --ignore-scripts
       - name: Run project checks
         run: npm test
       - uses: actions/configure-pages@v5
       - name: Prepare static site
         run: |
-          mkdir -p _site
+          mkdir -p _site/assets/js
           cp index.html requests.html smart-match.html nearby.html moderation.html styles.css app.js supabase-config.js _site/
+          cp assets/js/nearby.js _site/assets/js/nearby.js
+          cp assets/dashboard.css _site/assets/
+          cp dashboard.html response.html _site/
+          cp -R assets/response _site/assets/response
+          cp assets/js/dashboard.js assets/js/workflow.js _site/assets/js/
+          cp manifest.webmanifest offline.html sw.js _site/
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

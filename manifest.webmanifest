@@ -1,0 +1,19 @@
+{
+  "name": "Lifeline · Blood donation community",
+  "short_name": "Lifeline",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#b91c32",
+  "background_color": "#ffffff",
+  "icons": [
+    {"src":"assets/response/icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"assets/response/icon-512.png","sizes":"512x512","type":"image/png"}
+  ],
+  "shortcuts": [
+    {"name":"Offer help","url":"./requests.html#listTitle"},
+    {"name":"Request blood","url":"./response.html#sos"},
+    {"name":"My offers and messages","url":"./dashboard.html"}
+  ]
+}

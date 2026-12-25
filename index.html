@@ -11,6 +11,14 @@
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
+  <script src="assets/js/workflow.js"></script>
+  <link rel="stylesheet" href="assets/response/centre.css">
+  <script src="assets/response/ui.js"></script>
+  <script src="assets/response/peers.js"></script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/response/icon-192.png">
+  <link rel="stylesheet" href="assets/response/peer.css">
+  <script src="assets/response/install.js"></script>
 </head>
 <body>
   <div class="topbar"><div class="container topbar-inner"><span>🩸 Every donation can help save a life</span><span class="topbar-right">If this is a medical emergency, contact local emergency services.</span></div></div>
@@ -19,10 +27,16 @@
       <a class="brand" href="#home" aria-label="Lifeline home"><span class="brand-mark">♥</span><span>Lifeline<span class="brand-dot">.</span><small>DONATE • CONNECT • SAVE</small></span></a>
       <button class="menu-toggle" id="menuToggle" aria-label="Open navigation">☰</button>
       <nav id="mainNav">
-        <a href="#find-donors">Find donors</a><a href="smart-match.html">Smart match</a><a href="requests.html">Blood requests</a><a href="nearby.html">Nearby hospitals</a><a href="#how-it-works">How it works</a><a href="#contact">Contact us</a>
+        <a href="#find-donors">Find Donors</a>
+        <a href="smart-match.html">Smart Match</a>
+        <a href="requests.html">Blood Requests</a>
+        <a href="nearby.html" title="Nearby hospitals and blood banks">Nearby Care</a>
+        <a href="response.html" class="nav-sos"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>SOS &amp; Tools</a>
+        <a href="#faq">FAQs</a>
+        <a href="#contact">Contact Us</a>
         <button class="btn btn-outline btn-small" id="navLogin">Log in</button>
         <button class="btn btn-primary btn-small" id="navSignup">Join Lifeline</button>
-        <button class="avatar-button hidden" id="navProfile" title="Open profile">👤</button>
+        <a href="dashboard.html" class="hidden" id="navDashboard">My Dashboard</a>
       </nav>
     </div>
   </header>
@@ -34,11 +48,12 @@
           <div class="eyebrow"><span class="pulse"></span> A community that shows up</div>
           <h1>One small act.<br><span>One more chance.</span></h1>
           <p class="hero-text">Connect blood donors with people who need them. Find nearby volunteers, post a blood request, and keep your donation journey in one place.</p>
-          <div class="hero-actions"><button class="btn btn-primary btn-large" id="heroRequest">Request blood <span>→</span></button><button class="btn btn-light btn-large" id="heroDonate">Become a donor</button></div>
+          <div class="hero-actions"><a class="btn btn-primary btn-large" href="#find-donors">Find donors <span>→</span></a><button class="btn btn-light btn-large" id="heroDonate">Become a donor</button></div>
+          <button class="hero-request-link" id="heroRequest">Need to request blood? Start here →</button>
           <div class="trust-row"><div class="trust-avatars"><span>🧑🏽</span><span>👩🏻</span><span>🧔🏾</span><span>👩🏽</span></div><div><strong>Local people. Real help.</strong><small>Built around community support</small></div></div>
         </div>
         <div class="hero-visual">
-          <img class="hero-photo" src="https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&fit=crop&w=1200&q=85" alt="Healthcare professional helping a patient" onerror="this.src='https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=1200&q=80'">
+          <img class="hero-photo" src="https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&fit=crop&w=1200&q=85" alt="Healthcare professional helping a patient" onerror="this.onerror=null;this.alt='Lifeline heart';this.src='assets/response/heart.svg'">
           <div class="floating-card blood-card"><span class="blood-icon">🩸</span><div><strong>Every drop matters</strong><small>Give blood. Give hope.</small></div></div>
           <div class="floating-card people-card"><div class="mini-check">✓</div><div><strong>People helping people</strong><small>Connect with your community</small></div></div>
           <div class="hero-shape"></div>
@@ -46,7 +61,7 @@
       </div>
     </section>
 
-    <section class="stats-section"><div class="container stats-grid"><div><strong id="statDonors">—</strong><span>Donor profiles</span></div><div><strong id="statRequests">—</strong><span>Open requests</span></div><div><strong>24/7</strong><span>Community access</span></div><div class="stat-note"><span class="stat-heart">♥</span><span>Privacy-first connections</span></div></div></section>
+    <section class="stats-section" aria-label="Lifeline community snapshot"><div class="container"><div class="snapshot-label"><span class="snapshot-live" aria-hidden="true"></span> COMMUNITY SNAPSHOT <span></span></div><div class="stats-grid"><div><strong id="statDonors" aria-live="polite">—</strong><span>Registered donor profiles</span></div><div><strong id="statRequests" aria-live="polite">—</strong><span>Open blood requests</span></div><div><strong>8</strong><span>Blood groups supported</span></div><div class="stat-note"><span class="stat-heart">♥</span><span>Privacy-first connections</span></div></div><p class="snapshot-note">Counts reflect current Lifeline listings. Donor availability and medical eligibility must be confirmed directly.</p></div></section>
 
     <section class="section" id="find-donors">
       <div class="container">
@@ -59,6 +74,20 @@
         </div>
         <div class="results-line"><span id="donorCount">Loading donor profiles…</span><span class="privacy-note">🔒 Contact details are shown only when a donor opts in.</span></div>
         <div class="donor-grid" id="donorGrid"><div class="empty-state">Loading donor profiles…</div></div>
+        <aside class="donor-map-panel" aria-labelledby="donorMapTitle">
+          <div class="donor-map-heading"><div><div class="eyebrow">A LOOK AROUND</div><h3 id="donorMapTitle">Donor areas near the community</h3><p>Explore approximate areas for the donors shown above. No names or contact details appear on the map.</p></div><a class="btn btn-outline btn-small" href="nearby.html">Find nearby hospitals</a></div>
+          <div id="donorMap" class="donor-map map-empty" role="region" aria-label="Map of approximate donor areas">
+            <svg class="donor-map-art" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true">
+              <path class="map-road map-road-major" d="M-40 390C145 300 180 140 390 120S710 80 1040 160"></path>
+              <path class="map-road map-road-major" d="M80-30C180 120 360 180 430 280S570 420 720 540"></path>
+              <path class="map-road map-road-minor" d="M-20 100C180 165 280 250 490 230S770 180 1030 320"></path>
+              <path class="map-road map-road-minor" d="M180 520C330 390 420 350 580 330S810 300 1030 70"></path>
+              <path class="map-road map-road-minor" d="M610-30C560 120 650 190 780 250S910 400 880 530"></path>
+            </svg>
+            <div class="donor-map-pins" id="donorMapPins" aria-label="Approximate donor area pins"></div>
+          </div>
+          <p id="donorMapStatus" class="donor-map-status" aria-live="polite">Map pins appear for donors who chose to share an approximate location. Areas are shown locally in this browser.</p>
+        </aside>
       </div>
     </section>
 
@@ -70,11 +99,71 @@
     </section>
 
     <section class="section how-section" id="how-it-works">
-      <div class="container"><div class="center-heading"><div class="eyebrow">SIMPLE. HUMAN. IMPORTANT.</div><h2>Help can start with one step</h2><p>Lifeline helps people connect; it does not replace medical advice or blood-bank screening.</p></div>
-        <div class="steps-grid">
-          <article class="step-card"><div class="step-icon red">👤</div><span class="step-number">01</span><h3>Create your profile</h3><p>Keep your personal information separate from your optional blood donor profile.</p></article>
-          <article class="step-card"><div class="step-icon peach">🩸</div><span class="step-number">02</span><h3>Donate or request</h3><p>Register as a donor, or share the blood group and hospital details for a request.</p></article>
-          <article class="step-card"><div class="step-icon green">♡</div><span class="step-number">03</span><h3>Track your history</h3><p>Your donation and request records are saved to your profile when you use a connected account.</p></article>
+      <div class="container">
+        <div class="center-heading">
+          <div class="eyebrow">DONATE WITH CONFIDENCE</div>
+          <h2>Give blood. Give someone hope.</h2>
+          <p>Blood donations support care during surgery, cancer treatment, childbirth complications, and serious injuries. A licensed blood bank can guide you through what is needed in your area.</p>
+        </div>
+        <div class="donation-guide-grid">
+          <article class="donation-guide-card">
+            <span class="donation-guide-icon red" aria-hidden="true">☀</span>
+            <div class="eyebrow">BEFORE YOU GO</div>
+            <h3>Prepare for your visit</h3>
+            <p>Eat regular meals, drink water, and bring identification if your center asks for it. Share your health history and medicines honestly during screening.</p>
+          </article>
+          <article class="donation-guide-card">
+            <span class="donation-guide-icon peach" aria-hidden="true">🩸</span>
+            <div class="eyebrow">AT THE CENTER</div>
+            <h3>Your safety comes first</h3>
+            <p>Trained staff will assess whether donation is right for you that day and use sterile, single-use supplies. Let them know if you feel unwell.</p>
+          </article>
+          <article class="donation-guide-card">
+            <span class="donation-guide-icon green" aria-hidden="true">♡</span>
+            <div class="eyebrow">AFTER DONATING</div>
+            <h3>Take time to recover</h3>
+            <p>Enjoy the rest and refreshments offered, follow the center’s aftercare advice, and ask staff when to resume strenuous activity.</p>
+          </article>
+        </div>
+        <aside class="donation-safety-note">
+          <span aria-hidden="true">♥</span>
+          <div><strong>Eligibility is personal.</strong><p>Age, health, medicines, travel, and recent procedures can affect when you may donate. Requirements vary by location, so only licensed blood-bank staff can confirm whether and when you can donate.</p></div>
+        </aside>
+        <div class="donation-guide-actions">
+          <a class="btn btn-primary" href="#find-donors">Explore the donor community</a>
+          <a class="btn btn-outline" href="nearby.html">Find a nearby blood bank</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section story-section" id="community-story">
+      <div class="container story-layout">
+        <div class="story-copy">
+          <div class="eyebrow">COMMUNITY STORY · HOW IT WORKS</div>
+          <h2>Every connection starts with a choice.</h2>
+          <p>A requester shares the essentials. A willing donor can review the request and choose whether to respond. The hospital or blood bank confirms eligibility and next steps.</p>
+          <a class="story-link" href="requests.html">Explore community requests <span>→</span></a>
+        </div>
+        <div class="story-steps" aria-label="A typical Lifeline connection">
+          <div class="story-step"><span>01</span><div><strong>A clear request</strong><small>Only the details needed to respond are shared.</small></div></div>
+          <div class="story-connector" aria-hidden="true"></div>
+          <div class="story-step"><span>02</span><div><strong>A willing response</strong><small>Donors choose if and when they can help.</small></div></div>
+          <div class="story-connector" aria-hidden="true"></div>
+          <div class="story-step"><span>03</span><div><strong>Confirm with professionals</strong><small>Hospitals and blood banks verify medical details.</small></div></div>
+          <p class="story-note">This is an illustrative journey, not a real case or a promise of availability. Personal stories should only be shared with permission.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section faq-section" id="faq">
+      <div class="container">
+        <div class="center-heading"><div class="eyebrow">QUICK ANSWERS</div><h2>Frequently asked questions</h2><p>What to know before using Lifeline.</p></div>
+        <div class="faq-list">
+          <details><summary>Is Lifeline an emergency service?</summary><p>No. For urgent or life-threatening situations, call local emergency services and contact the hospital blood bank directly.</p></details>
+          <details><summary>How can I offer to donate?</summary><p>Create an account, register a donor profile, and set your availability. A listing is not a confirmation of medical eligibility.</p></details>
+          <details><summary>Who can see my contact details?</summary><p>Your donor listing can show your display name, blood group, location, and availability. Your phone number is shown only if you choose to share it.</p></details>
+          <details><summary>Does a match confirm donor compatibility?</summary><p>No. Matches help people discover possible donors. A licensed hospital or blood bank must confirm eligibility and compatibility.</p></details>
+          <details><summary>Can I change or remove my donor listing?</summary><p>Yes. Open My profile to update your donor details or remove your donor profile. Your Lifeline account and donor listing are separate.</p></details>
         </div>
       </div>
     </section>
@@ -115,7 +204,17 @@
   <!-- Blood request modal -->
   <div class="modal-backdrop hidden" id="requestModal" role="dialog" aria-modal="true" aria-labelledby="requestTitle">
     <div class="modal modal-wide"><button class="modal-close" data-close="requestModal" aria-label="Close">×</button><div class="modal-kicker">BLOOD REQUEST</div><h2 id="requestTitle">Tell the community what is needed.</h2><p class="modal-intro">Lifeline is not an emergency service. For urgent or life-threatening situations, call local emergency services and the hospital blood bank immediately. Do not post patient ID documents or private medical records.</p>
-      <form id="requestForm" class="form-grid"><label>Patient / requester name<input id="requestName" required placeholder="Name to identify the request"></label><p class="form-hint full-span">Your full name is kept in your account and is not shown on public request listings.</p><label>Blood group needed<select id="requestBlood" required><option value="">Choose blood group</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></label><label>Hospital / location<input id="requestLocation" required placeholder="Hospital name and area"></label><label>City<input id="requestCity" required placeholder="City"></label><label>Units needed<input id="requestUnits" type="number" min="1" max="20" value="1" required></label><label>How soon is blood needed?<select id="requestUrgency" required><option value="">Choose urgency</option><option value="1">Within 1 hour</option><option value="2">Within 2 hours</option><option value="3">Within 3 hours</option><option value="4">Within 4 hours</option><option value="5">Within 5 hours</option><option value="6">Within 6 hours</option><option value="7">Within 7 hours</option><option value="8">Within 8 hours</option><option value="9">Within 9 hours</option><option value="10">Within 10 hours</option><option value="11">Within 11 hours</option><option value="12">Within 12 hours</option><option value="13">Within 13 hours</option><option value="14">Within 14 hours</option><option value="15">Within 15 hours</option><option value="16">Within 16 hours</option><option value="17">Within 17 hours</option><option value="18">Within 18 hours</option><option value="19">Within 19 hours</option><option value="20">Within 20 hours</option><option value="21">Within 21 hours</option><option value="22">Within 22 hours</option><option value="23">Within 23 hours</option><option value="24">Within 24 hours</option></select></label><label class="check-label full-span"><input id="requestEmergency" type="checkbox"> Mark as an emergency request</label><label class="full-span">Requester mobile number <span class="optional">(optional)</span><input id="requestPhone" type="tel" inputmode="tel" maxlength="25" placeholder="Include country code, e.g. +91 98765 43210"><span class="form-hint">Private by default. Shared with matching email recipients only if you check the consent box.</span></label><label class="check-label full-span"><input id="requestSharePhone" type="checkbox"> I consent to share this number with eligible donors who opt in to email alerts.</label><label class="full-span">Additional details<textarea id="requestDetails" rows="3" maxlength="500" placeholder="Brief details that help a donor respond"></textarea></label><button class="btn btn-primary btn-full full-span" type="submit">Publish blood request</button><div id="requestMessage" class="form-message full-span" aria-live="polite"></div></form>
+      <form id="requestForm" class="form-grid"><label>Patient / requester name<input id="requestName" maxlength="100" required placeholder="Name to identify the request"></label><p class="form-hint full-span">Your full name is kept in your account and is not shown on public request listings.</p><label>Blood group needed<select id="requestBlood" required><option value="">Choose blood group</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></label><label>Hospital / location<input id="requestLocation" maxlength="180" required placeholder="Hospital name and area"></label><label>City<input id="requestCity" maxlength="100" required placeholder="City"></label><label>Units needed<input id="requestUnits" type="number" min="1" max="20" value="1" required></label><label>How soon is blood needed?<select id="requestUrgency" required><option value="">Choose urgency</option><option value="1">Within 1 hour</option><option value="2">Within 2 hours</option><option value="3">Within 3 hours</option><option value="4">Within 4 hours</option><option value="5">Within 5 hours</option><option value="6">Within 6 hours</option><option value="7">Within 7 hours</option><option value="8">Within 8 hours</option><option value="9">Within 9 hours</option><option value="10">Within 10 hours</option><option value="11">Within 11 hours</option><option value="12">Within 12 hours</option><option value="13">Within 13 hours</option><option value="14">Within 14 hours</option><option value="15">Within 15 hours</option><option value="16">Within 16 hours</option><option value="17">Within 17 hours</option><option value="18">Within 18 hours</option><option value="19">Within 19 hours</option><option value="20">Within 20 hours</option><option value="21">Within 21 hours</option><option value="22">Within 22 hours</option><option value="23">Within 23 hours</option><option value="24">Within 24 hours</option></select></label><label class="check-label full-span"><input id="requestEmergency" type="checkbox"> Mark as an emergency request</label><label class="full-span">Requester mobile number <span class="optional">(optional)</span><input id="requestPhone" type="tel" inputmode="tel" maxlength="25" placeholder="Include country code, e.g. +91 98765 43210"><span class="form-hint">Private by default. Shared with matching email recipients only if you check the consent box.</span></label><label class="check-label full-span"><input id="requestSharePhone" type="checkbox"> I consent to share this number with eligible donors who opt in to email alerts.</label><label class="full-span">Additional details<textarea id="requestDetails" rows="3" maxlength="500" placeholder="Public details. Leave out names and phone numbers."></textarea></label><button class="btn btn-primary btn-full full-span" type="submit">Publish blood request</button><div id="requestMessage" class="form-message full-span" aria-live="polite"></div></form>
+    </div>
+  </div>
+
+  <!-- Request details modal (I may be able to help) -->
+  <div class="modal-backdrop hidden" id="requestDetailModal" role="dialog" aria-modal="true" aria-labelledby="requestDetailTitle">
+    <div class="modal">
+      <button class="modal-close" data-close="requestDetailModal" aria-label="Close">×</button>
+      <div class="modal-kicker">BLOOD REQUEST DETAILS</div>
+      <h2 id="requestDetailTitle">Request information</h2>
+      <div id="requestDetailContent"></div>
     </div>
   </div>
 

@@ -39,17 +39,21 @@ Deno.serve(async request => {
   const admin = createClient(supabaseUrl, serviceRoleKey);
   const { data: bloodRequest, error: requestError } = await admin
     .from("blood_requests")
-    .select("id,user_id,blood_group,hospital,city,needed_by,status,created_at")
+    .select("id,user_id,blood_group,hospital,city,needed_by,status,created_at,moderation_hidden")
     .eq("id", requestId)
     .maybeSingle();
   if (requestError) return Response.json({ error: "Could not verify the request." }, { status: 500, headers: corsHeaders });
   const deadline = bloodRequest?.needed_by || (bloodRequest?.created_at
     ? new Date(new Date(bloodRequest.created_at).getTime() + 24 * 60 * 60 * 1000).toISOString()
     : null);
-  if (!bloodRequest || bloodRequest.status !== "open" || bloodRequest.user_id === user.id ||
+  if (!bloodRequest || bloodRequest.moderation_hidden || bloodRequest.status !== "open" || bloodRequest.user_id === user.id ||
     (deadline && new Date(deadline).getTime() <= Date.now())) {
     return Response.json({ error: "Request not found, expired, or unavailable for responses." }, { status: 404, headers: corsHeaders });
   }
+
+  const {data: offer, error: offerError} = await admin.from("help_offers").select("id")
+    .eq("request_id", requestId).eq("donor_id",user.id).eq("decision","pending").maybeSingle();
+  if (offerError || !offer) return Response.json({error:"A pending offer is required."},{status:409,headers:corsHeaders});
 
   const { data: priorResponse, error: priorError } = await admin.from("request_responses")
     .select("status").eq("request_id", requestId).eq("responder_id", user.id).maybeSingle();
@@ -76,21 +80,19 @@ Deno.serve(async request => {
   }
   if (responseError) return Response.json({ error: "Could not record your offer." }, { status: 500, headers: corsHeaders });
 
-  const [{ data: requester, error: requesterError }, { data: responder, error: responderError }] = await Promise.all([
-    admin.from("profiles").select("email").eq("id", bloodRequest.user_id).maybeSingle(),
-    admin.from("profiles").select("full_name").eq("id", user.id).maybeSingle()
-  ]);
-  if (requesterError || responderError) {
+  const {data: owner, error: requesterError} = await admin.auth.admin.getUserById(bloodRequest.user_id);
+  const requester = owner?.user;
+  if (requesterError) {
     await admin.from("request_responses").update({ status: "failed" }).eq("request_id", requestId).eq("responder_id", user.id);
     return Response.json({ error: "Could not load account details for this response." }, { status: 500, headers: corsHeaders });
   }
-  if (!requester?.email) {
+  if (!requester?.email || !requester.email_confirmed_at) {
     await admin.from("request_responses").update({ status: "failed" }).eq("request_id", requestId).eq("responder_id", user.id);
     return Response.json({ error: "The request owner does not have a notification email on file." }, { status: 409, headers: corsHeaders });
   }
 
   const { data: donor, error: donorError } = await admin.from("donors")
-    .select("phone,share_phone")
+    .select("display_name,phone,share_phone").eq("moderation_hidden",false)
     .eq("user_id", user.id)
     .maybeSingle();
   if (donorError) {
@@ -98,11 +100,11 @@ Deno.serve(async request => {
     return Response.json({ error: "Could not load your donor contact preference." }, { status: 500, headers: corsHeaders });
   }
 
-  const responderName = responder?.full_name?.trim() || "A Lifeline community member";
+  const responderName = donor?.display_name?.trim() || "A Lifeline community member";
   const details = [
     `${responderName} may be able to help with your ${bloodRequest.blood_group} blood request.`,
     `Hospital: ${bloodRequest.hospital}, ${bloodRequest.city}`,
-    donor?.share_phone && donor.phone ? `They chose to share this contact number: ${donor.phone}` : "They have not chosen to share a phone number. Sign in to Lifeline to review your request and contact options."
+    donor?.share_phone && donor.phone ? `They chose to share this contact number: ${donor.phone}` : "They have not chosen to share a phone number. Accept their offer in your dashboard to start private chat."
   ].join("\n\n");
   try {
     const response = await fetch("https://api.resend.com/emails", {

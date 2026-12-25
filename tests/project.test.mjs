@@ -15,8 +15,8 @@ test("browser pages share one Supabase configuration", async () => {
   assert.match(app, /window\.LIFELINE_SUPABASE_CONFIG/);
   assert.match(requests, /window\.LIFELINE_SUPABASE_CONFIG/);
   assert.doesNotMatch(app, /const SUPABASE_(URL|ANON_KEY)\s*=/);
-  assert.match(config, /url:\s*""/);
-  assert.match(config, /anonKey:\s*""/);
+  assert.match(config, /url:\s*(""|"[^"]*")/);
+  assert.match(config, /anonKey:\s*(""|"[^"]*")/);
 });
 
 test("browser pages require Supabase and do not use local or fabricated records", async () => {
@@ -33,18 +33,47 @@ test("browser pages require Supabase and do not use local or fabricated records"
   await assert.rejects(read("privacy.html"), {code:"ENOENT"});
 });
 
-test("donor CSV export is limited to the signed-in user's own profile", async () => {
-  const [app, index, readme] = await Promise.all([
-    read("app.js"), read("index.html"), read("README.md")
+test("homepage impact features use live listings and keep donor-map coordinates local", async () => {
+  const [index, app, readme] = await Promise.all([
+    read("index.html"), read("app.js"), read("README.md")
   ]);
-  assert.match(app, /from\("donors"\)[\s\S]*?\.eq\("user_id",currentUser\.id\)\.maybeSingle\(\)/);
-  assert.match(app, /function exportDonorProfileCsv\(donor\)[\s\S]*?donor\.user_id!==currentUser\.id/);
-  assert.match(app, /text\/csv;charset=utf-8/);
-  assert.match(app, /text\.replace\(\/"\/g,'""'\)/);
-  assert.ok(app.includes(String.raw`if(/^[\s]*[=+\-@]/.test(text))text=`));
-  assert.match(app, /id="exportDonorCsv"/);
+  assert.match(index, /COMMUNITY SNAPSHOT[\s\S]*id="statDonors" aria-live="polite"[\s\S]*id="statRequests" aria-live="polite"/);
+  assert.match(index, /href="#find-donors"/);
+  assert.match(index, /id="heroRequest"/);
+  assert.match(index, /id="donorMapPins"/);
+  assert.match(index, /illustrative journey, not a real case/);
+  assert.match(app, /Math\.round\(latitude\*100\)\/100/);
+  assert.match(app, /Math\.round\(longitude\*100\)\/100/);
+  assert.match(app, /names, blood groups, and contact details are not shown/);
+  assert.doesNotMatch(`${index}\n${app}`, /leaflet|tile\.openstreetmap|tileLayer/i);
+  assert.match(readme, /donor coordinates are not sent to a map-tile provider/);
+});
+
+test("profile keeps essential actions and omits the donor CSV export", async () => {
+  const [app, index, styles, readme] = await Promise.all([
+    read("app.js"), read("index.html"), read("assets/response/centre.css"), read("README.md")
+  ]);
+  assert.doesNotMatch(app, /exportDonorProfileCsv|exportDonorCsv|text\/csv/);
+  assert.match(app, /id="editDonor"/);
+  assert.match(app, /id="profileRequest"/);
+  assert.match(app, /id="signOutBtn"/);
+  assert.match(app, /id="deleteAccountBtn">Delete account</);
+  assert.match(app, /id="removeDonorProfile"/);
+  assert.match(styles, /\.profile-actions\{display:grid;grid-template-columns:repeat\(2/);
   assert.match(index, /id="profileContent"/);
-  assert.match(readme, /CSV of their own profile[\s\S]*?keep the exported file private/);
+  assert.doesNotMatch(readme, /download a CSV|exported file/i);
+});
+
+test("homepage FAQs are expandable and linked in the shared menu", async () => {
+  const [index, ui, styles] = await Promise.all([
+    read("index.html"), read("assets/response/ui.js"), read("styles.css")
+  ]);
+  assert.match(index, /<section class="section faq-section" id="faq">/);
+  assert.equal((index.match(/<details><summary>/g) || []).length, 5);
+  assert.match(index, /<a href="#faq">FAQs<\/a>/);
+  assert.match(ui, /\["index\.html#faq","FAQs"/);
+  assert.match(styles, /\.faq-list details\[open\] summary::after/);
+  assert.match(styles, /@media\(max-width:650px\)\{\.faq-list\{grid-template-columns:1fr\}/);
 });
 
 test("removed privacy page is not linked or deployed", async () => {
@@ -58,10 +87,32 @@ test("removed privacy page is not linked or deployed", async () => {
   }
 });
 
+test("shared profile settings are available from every page", async () => {
+  const pages = [
+    "index.html", "requests.html", "smart-match.html", "nearby.html",
+    "dashboard.html", "response.html", "moderation.html"
+  ];
+  const sources = await Promise.all(pages.map(read));
+  for (const [index, source] of sources.entries()) {
+    assert.match(source, /href="assets\/response\/centre\.css"/, pages[index]);
+    assert.match(source, /src="assets\/response\/ui\.js"/, pages[index]);
+  }
+  const [ui, css] = await Promise.all([
+    read("assets/response/ui.js"), read("assets/response/centre.css")
+  ]);
+  assert.match(ui, /class="settings-trigger" id="settingsTrigger"/);
+  assert.match(ui, /class="account-trigger" href="index\.html\?openSettings=1#profile"/);
+  assert.match(ui, /id="settingsDialog" class="settings-dialog"/);
+  assert.match(ui, /href="index\.html\?openSettings=1#email-preferences"/);
+  assert.doesNotMatch(ui.match(/<dialog id="settingsDialog"[\s\S]*?<\/dialog>/)?.[0] || "", /dashboard\.html|Notifications/);
+  assert.doesNotMatch(ui.match(/role="toolbar" aria-label="Site controls"[\s\S]*?<\/div><\/div>/)?.[0] || "", /Live map|Demand|Assistant/);
+  assert.match(css, /@media\(max-width:760px\)[\s\S]*?\.settings-trigger\{width:40px;height:40px/);
+});
+
 test("sign-up immediately logs in when Supabase email confirmation is disabled", async () => {
   const [app, readme] = await Promise.all([read("app.js"), read("README.md")]);
   assert.match(app, /if\(data\.session\)[\s\S]*?currentUser=data\.user[\s\S]*?Account created and you are now logged in/);
-  assert.match(app, /turn off Confirm email in your Supabase project's Authentication settings/);
+  assert.match(app, /Check your inbox for a confirmation link/);
   assert.match(readme, /turn off \*\*Confirm email\*\*[\s\S]*?signs the user in automatically/);
 });
 
@@ -72,8 +123,8 @@ test("login accepts email or verified international phone and mobile fields stay
   assert.match(app, /credentials = isEmail \? \{email, password\} : \{phone: normalizedPhone, password\}/);
   assert.match(app, /!\/\^\\\+\[1-9\]\\d\{7,14\}\$\/\.test\(normalizedPhone\)/);
   assert.match(app, /signInWithPassword\(credentials\)/);
-  assert.match(app, /isValidOptionalPhone\(donorPhone\)/);
-  assert.match(app, /digits\.length <= 15/);
+  assert.match(app, /validContactNumber\(donorPhone\)/);
+  assert.match(await read("assets/js/workflow.js"), /digits >= 7 && digits <= 15/);
   assert.match(index, /id="authIdentifierLabel">Email address/);
   assert.match(index, /placeholder="Include country code, e\.g\. \+91 98765 43210"/);
   assert.match(index, /id="donorPhone"/);
@@ -81,7 +132,7 @@ test("login accepts email or verified international phone and mobile fields stay
   assert.match(index, /id="requestPhone"/);
   assert.match(index, /id="requestSharePhone"/);
   assert.match(requests, /Requester Mobile Number \(optional\)/);
-  assert.match(requests, /phoneDigits > 15/);
+  assert.match(requests, /saveBloodRequest\(supabaseClient, requestForm/);
   assert.match(readme, /registered and verified as the Supabase Auth phone identity/);
 });
 
@@ -115,44 +166,90 @@ test("GitHub Pages workflow deploys only the static frontend", async () => {
   assert.match(workflow, /actions\/deploy-pages@v4/);
   assert.match(workflow, /run: npm test/);
   assert.match(workflow, /cp index\.html requests\.html smart-match\.html nearby\.html moderation\.html styles\.css app\.js supabase-config\.js _site\//);
+  assert.match(workflow, /mkdir -p _site\/assets\/js/);
+  assert.match(workflow, /cp assets\/js\/nearby\.js _site\/assets\/js\/nearby\.js/);
   assert.doesNotMatch(workflow, /supabase-schema\.sql|supabase\/functions|tests\//);
   assert.match(readme, /Settings → Pages[\s\S]*GitHub Actions/);
 });
 
 test("nearby facilities page searches the 15 km area and handles browser execution", async () => {
-  const [nearby, readme, index, requests, nearbyFunction, supabaseConfig] = await Promise.all([
-    read("nearby.html"), read("README.md"), read("index.html"), read("requests.html"),
+  const [nearby, nearbyScript, readme, index, requests, nearbyFunction, supabaseConfig] = await Promise.all([
+    read("nearby.html"), read("assets/js/nearby.js"), read("README.md"),
+    read("index.html"), read("requests.html"),
     read("supabase/functions/nearby-facilities/index.ts"), read("supabase/config.toml")
   ]);
-  const inlineScripts = [...nearby.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
-    .map(match => match[1].trim())
-    .filter(Boolean);
-  assert.equal(inlineScripts.length, 1);
-  new vm.Script(inlineScripts[0], {filename: "nearby.html inline script"});
-  assert.match(nearby, /const radiusKm = 15/);
-  assert.match(nearby, /tags\.healthcare === "blood_bank"/);
-  assert.match(nearby, /functions\/v1\/nearby-facilities/);
-  assert.match(nearby, /coordinates are sent to Lifeline's facility-search service and OpenStreetMap/);
-  assert.match(requests, /functions\/v1\/nearby-facilities/);
+  assert.doesNotMatch(nearby, /<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/i);
+  assert.match(nearby, /<script src="assets\/js\/nearby\.js"><\/script>/);
+  new vm.Script(nearbyScript, {filename: "assets/js/nearby.js"});
+  assert.match(nearbyScript, /const radiusKm = 15/);
+  assert.match(nearbyScript, /tags\.healthcare === "blood_bank"/);
+  assert.match(nearbyScript, /functions\/v1\/nearby-facilities/);
+  assert.match(nearby, /Your coordinates are sent to Lifeline's facility-search service and OpenStreetMap/);
+  assert.match(nearby, /id="findNearby"/);
+  assert.match(nearby, /Blood banks within 15 km/);
+  assert.match(nearby, /Hospitals within 15 km/);
+  assert.doesNotMatch(nearby, /districtSearchForm|districtState|districtName|state and district/i);
+  assert.match(requests, /href="nearby\.html"/);
+  assert.doesNotMatch(requests, /functions\/v1\/nearby-facilities/);
   assert.doesNotMatch(requests, /https:\/\/overpass-api\.de\/api\/interpreter/);
   assert.match(nearbyFunction, /typeof latitude !== "number"[\s\S]*latitude < -90[\s\S]*longitude < -180/);
   assert.match(nearbyFunction, /const radiusMeters = 15000/);
+  assert.doesNotMatch(nearbyFunction, /admin_level|placeNamePattern|payload\.state|payload\.district/);
   assert.match(nearbyFunction, /overpass-api\.de\/api\/interpreter/);
   assert.match(nearbyFunction, /overpass\.kumi\.systems\/api\/interpreter/);
   assert.match(supabaseConfig, /\[functions\.nearby-facilities\]\s+verify_jwt = false/);
-  assert.match(nearby, /navigator\.geolocation\.getCurrentPosition/);
+  assert.match(nearbyScript, /navigator\.geolocation\.getCurrentPosition/);
+  assert.match(nearbyScript, /location\.protocol === "file:"[\s\S]*Chrome blocks location on file pages/);
+  assert.match(nearbyScript, /location\.protocol === "file:"[\s\S]*VS Code Live Server or HTTPS/);
+  assert.match(nearbyScript, /nearby-facilities Supabase function could not be reached/);
   assert.match(nearby, /openstreetmap\.org\/copyright/);
   assert.match(nearby, /nearbyMenuToggle/);
+  assert.doesNotMatch(nearby, /leaflet|tileLayer|facilityMap|facilityLat|data-facility-marker|Show on map/i);
+  assert.doesNotMatch(nearby, /google\.com\/maps/i);
+  assert.doesNotMatch(requests, /google\.com\/maps/i);
+  assert.match(requests, /Find nearby hospitals in Lifeline/);
   assert.match(index, /href="nearby\.html"/);
   assert.match(requests, /href="nearby\.html"/);
   assert.match(readme, /`nearby\.html`/);
   assert.match(readme, /supabase functions deploy nearby-facilities/);
 });
 
+async function nearbyContext(fetch) {
+  const element = { addEventListener() {}, querySelectorAll: () => [] };
+  const context = vm.createContext({
+    document: { getElementById: () => element }, window: {}, fetch, AbortSignal
+  });
+  vm.runInContext(await read("assets/js/nearby.js"), context);
+  return context;
+}
+
+test("nearby results use mapped categories, preserve shared locations and enforce the radius", async () => {
+  const { prepareFacilities } = await nearbyContext();
+  const site = (amenity, lat = 0) => ({ lat, lon: 0, tags: { name: "Hospital Road", amenity } });
+  const places = prepareFacilities([
+    site("hospital"), site("blood_bank"), site("hospital"), site("cafe", 0.01), site("hospital", 0.2)
+  ], 0, 0);
+  assert.deepEqual(Array.from(places, p => p.type), ["Hospital", "Blood bank"]);
+});
+
+test("nearby fallback distinguishes empty results from failed searches", async () => {
+  let calls = 0;
+  const context = await nearbyContext(async () => {
+    calls++;
+    return { ok: true, json: async () => ({ elements: [] }) };
+  });
+  const result = await context.fetchFromOpenStreetMap(0, 0);
+  assert.equal(result.elements.length, 0);
+  assert.equal(calls, 1);
+  context.fetch = async () => ({ ok: false });
+  await assert.rejects(context.fetchFromOpenStreetMap(0, 0), /unavailable/);
+});
+
 test("smart matching uses potential ABO/Rh compatibility and is linked and deployed", async () => {
-  const [matchPage, readme, index, requests, workflow] = await Promise.all([
+  const [matchPage, readme, index, requests, dashboard, dashboardScript, workflow] = await Promise.all([
     read("smart-match.html"), read("README.md"), read("index.html"),
-    read("requests.html"), read(".github/workflows/deploy-pages.yml")
+    read("requests.html"), read("dashboard.html"), read("assets/js/dashboard.js"),
+    read(".github/workflows/deploy-pages.yml")
   ]);
   const scripts = [...matchPage.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
     .map(match => match[1].trim())
@@ -164,8 +261,13 @@ test("smart matching uses potential ABO/Rh compatibility and is linked and deplo
   assert.match(matchPage, /\.in\("blood_group", compatibleGroups\)/);
   assert.match(matchPage, /donor\.distance <= 15/);
   assert.match(matchPage, /blood bank must confirm donor eligibility and compatibility/);
+  assert.doesNotMatch(matchPage, /google\.com\/maps/i);
   assert.match(index, /href="smart-match\.html"/);
   assert.match(requests, /href="smart-match\.html"/);
+  assert.match(dashboard, /href="smart-match\.html"/);
+  assert.match(matchPage, /href="dashboard\.html"/);
+  assert.match(dashboardScript, /smart-match\.html\?group=\$\{encodeURIComponent\(r\.blood_group\)\}&city=\$\{encodeURIComponent\(r\.city\)\}/);
+  assert.match(matchPage, /query\.get\("city"\)/);
   assert.match(workflow, /smart-match\.html/);
   assert.match(readme, /`smart-match\.html`/);
 });
@@ -174,9 +276,9 @@ test("donor profile saves and successful offers appear in profile history automa
   const [app, notifyFunction] = await Promise.all([
     read("app.js"), read("supabase/functions/notify-request-owner/index.ts")
   ]);
-  assert.match(app, /record_type:"donation",title:"Donor profile saved"/);
+  assert.match(app, /record_type:"account",title:"Donor profile saved"/);
   assert.match(notifyFunction, /record_type: "response",\s+title: "Offer to help emailed"/);
-  assert.match(app, /const donorHistory=history\.filter\(entry=>entry\.record_type==="donation"\|\|entry\.record_type==="response"\)/);
+  assert.match(app, /const donorHistory=history\.filter\(entry=>entry\.record_type==="donation"\|\|entry\.record_type==="response"\|\|entry.title==="Donor profile saved"\)/);
   assert.match(app, /Donor activity/);
   assert.match(app, /Completed donations are not inferred by Lifeline/);
   assert.doesNotMatch(app, /escapeHTML\(status\)/);

@@ -6,10 +6,17 @@
   <meta name="theme-color" content="#b91c32">
   <title>Moderator review | Lifeline</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="assets/dashboard.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
+  <link rel="stylesheet" href="assets/response/centre.css">
+  <script src="assets/response/ui.js"></script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/response/icon-192.png">
+  <link rel="stylesheet" href="assets/response/peer.css">
+  <script src="assets/response/install.js"></script>
 </head>
-<body>
+<body class="app-page moderation-page">
   <header class="header">
     <div class="container nav">
       <a class="brand" href="index.html"><span class="brand-mark">♥</span><span>Lifeline.<small> MODERATOR REVIEW</small></span></a>
@@ -19,9 +26,19 @@
   <main class="section">
     <div class="container">
       <div class="section-heading">
-        <div><div class="eyebrow">TRUST & SAFETY</div><h1>Reported content</h1><p>Only designated moderator accounts can load or action reports.</p></div>
+        <div><div class="eyebrow">TRUST & SAFETY</div><h1>Admin dashboard</h1><p>Only designated moderator accounts can manage the community.</p></div>
         <button class="btn btn-outline" id="refreshReports" type="button">Refresh</button>
       </div>
+      <div id="adminPanel" hidden>
+        <div class="dash-metrics" id="totals"></div>
+        <details class="dash-card">
+          <summary>Manage accounts, donors and requests</summary>
+          <p class="form-hint">Match the account code at the end of a listing to its owner. Pausing blocks new posts and offers. Hide existing listings separately.</p>
+          <label>Search <input type="search" id="listingFilter" placeholder="Account code, city or listing"></label>
+          <div id="listings"></div>
+        </details>
+      </div>
+      <h2>Reported content</h2>
       <p id="moderationStatus" class="form-message" aria-live="polite">Checking moderator access…</p>
       <div id="reportList" class="request-grid"></div>
     </div>
@@ -31,13 +48,51 @@
     const client = config?.url && config?.anonKey && window.supabase
       ? window.supabase.createClient(config.url, config.anonKey)
       : null;
+    window.LifelineUI?.connect(client);
     const status = document.getElementById("moderationStatus");
     const list = document.getElementById("reportList");
     const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     })[char]);
 
+    const panel = document.getElementById("adminPanel");
+    const filter = document.getElementById("listingFilter");
+    const listings = document.getElementById("listings");
+    let records = [];
+    function renderListings() {
+      const query = filter.value.trim().toLowerCase();
+      listings.innerHTML = records.filter(item => (item.kind+" "+item.label).toLowerCase().includes(query)).map(item => {
+        const action = item.kind === "account" ? (item.hidden ? "Resume posting" : "Pause posting") : (item.hidden ? "Restore" : "Hide");
+        return `<div class="dash-row"><span>${esc(item.kind)} · ${esc(item.label)}</span>
+          <button class="btn btn-outline btn-small" data-kind="${esc(item.kind)}" data-id="${esc(item.id)}" data-hidden="${!item.hidden}">${action}</button></div>`;
+      }).join("") || "No matching records.";
+    }
+    filter.oninput = renderListings;
+    async function loadAdmin(params = {}) {
+      const {data,error} = await client.rpc("community_admin",params);
+      if (error) throw error;
+      records = data.listings;
+      document.getElementById("totals").innerHTML = [["Accounts",data.accounts],["Available donors",data.available],["Open requests",data.requests],["Fulfilled",data.fulfilled]]
+        .map(([label,value]) => `<div><strong>${esc(value)}</strong>${label}</div>`).join("");
+      renderListings();
+      panel.hidden = false;
+    }
+    listings.onclick = async event => {
+      const b = event.target.closest("[data-kind]");
+      if (!b || !confirm(b.textContent+" for this "+b.dataset.kind+"?")) return;
+      b.disabled = true;
+      try {
+        await loadAdmin({p_kind:b.dataset.kind,p_id:b.dataset.id,p_hidden:b.dataset.hidden==="true"});
+      } catch(error) {
+        status.textContent = error.message;
+        b.disabled = false;
+      }
+    };
+    client?.auth.onAuthStateChange(event => {
+      if (event === "SIGNED_OUT") location.reload();
+    });
     async function loadReports() {
+      panel.hidden = true;
       if (!client) {
         status.textContent = "Configure the shared Supabase project before using moderator review.";
         return;
@@ -52,6 +107,7 @@
       }
       const {data, error} = await client.rpc("get_pending_reports");
       if (error) throw error;
+      await loadAdmin();
       if (!data.length) {
         status.textContent = "No pending reports.";
         return;

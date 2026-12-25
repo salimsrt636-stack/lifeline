@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My dashboard | Lifeline</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="assets/dashboard.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script defer src="assets/response/qrcode.js"></script>
+  <script defer src="assets/js/dashboard.js"></script>
+  <link rel="stylesheet" href="assets/response/centre.css">
+  <script src="assets/response/ui.js"></script>
+  <script src="assets/response/peers.js"></script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/response/icon-192.png">
+  <link rel="stylesheet" href="assets/response/peer.css">
+  <script src="assets/response/install.js"></script>
+</head>
+<body class="dashboard-page">
+  <header class="header"><div class="container dashboard-bar">
+    <a class="brand" href="index.html"><span class="brand-mark">♥</span>Lifeline</a>
+    <a href="requests.html">Blood requests</a>
+    <a href="smart-match.html">Smart match</a>
+    <a href="index.html#profile">My profile</a>
+    <a id="adminLink" href="moderation.html" hidden>Admin</a>
+  </div></header>
+  <main class="container dashboard">
+    <section class="dash-hero" aria-labelledby="dashTitle">
+      <svg class="dash-art" viewBox="0 0 400 210" fill="none" aria-hidden="true">
+        <g stroke="white" stroke-opacity=".18"><circle cx="238" cy="105" r="100"/><circle cx="238" cy="105" r="130"/><circle cx="238" cy="105" r="160"/></g>
+        <path fill="#fff" fill-opacity=".14" stroke="#fff" stroke-opacity=".45" stroke-width="2" d="M238 175C215 156 158 119 158 78C158 33 214 20 238 59C262 20 318 33 318 78C318 119 261 156 238 175Z"/>
+        <path stroke="white" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" d="M75 106H194L206 90L221 127L239 68L254 119L267 97L276 106H380"/>
+        <circle fill="white" cx="75" cy="106" r="5"/><circle fill="white" cx="380" cy="106" r="5"/>
+      </svg>
+      <div class="dash-caption">MY LIFELINE</div>
+      <h1 id="dashTitle">My dashboard</h1>
+      <div class="dash-actions">
+        <a href="requests.html#requestFormSection"><span aria-hidden="true">＋</span> Request blood</a>
+        <a href="index.html#find-donors"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg> Find donors</a>
+      </div>
+    </section>
+    <div class="dashboard-bar dash-sync">
+      <p id="sync" class="form-hint" role="status">Loading your account…</p>
+      <button id="refresh" class="btn btn-outline btn-small"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 9a8 8 0 1 0 0 6M20 3v6h-6"/></svg>Refresh</button>
+    </div>
+    <section id="guestDashboard" class="dash-card" hidden>
+      <h2>Keep track of your requests and offers</h2>
+      <p class="form-hint">Sign in to see replies, update your availability and record donations.</p>
+      <a class="btn btn-primary" href="index.html?next=dashboard#login">Sign in</a>
+      <a class="btn btn-outline" href="index.html?next=dashboard#join">Create account</a>
+    </section>
+    <p id="feedback" class="form-message" role="alert"></p>
+    <div id="workspace" hidden>
+      <div role="navigation" id="metrics" aria-label="Activity overview" class="dash-metrics"></div>
+      <section class="dashboard-bar dash-card" id="availability" aria-label="Donor availability"></section>
+      <div class="dash-columns">
+        <div>
+          <section class="dash-card" id="myRequestsSection"><div class="dashboard-bar"><h2 id="myRequestsTitle">My requests</h2><a href="requests.html#my-requests">Manage</a></div>
+            <p class="form-hint">Accepting an offer shares your saved mobile number with that donor, if you provided one. It does not confirm a donation. Mark the request fulfilled only when the need has been met.</p>
+            <div id="owned"></div>
+          </section>
+          <section class="dash-card"><h2 id="offersTitle">My offers</h2><div id="outgoing"></div></section>
+          <section class="dash-card"><h2 id="historyTitle">Donation history</h2>
+            <p class="form-hint">Private, self-reported records. Add only donations you completed.</p>
+            <form id="logForm">
+              <label>Donation date<input id="donatedOn" required type="date"></label>
+              <label>Hospital or blood bank<input id="facility" maxlength="120" required pattern=".*\S.*"></label>
+              <button class="btn btn-primary btn-small">Save donation</button>
+            </form>
+            <div id="donations"></div>
+          </section>
+        </div>
+        <div>
+          <section class="dash-card"><div class="dashboard-bar"><h2 id="inboxTitle">Notifications</h2><button class="text-button" id="markAll">Mark all read</button></div><div id="inbox"></div></section>
+          <section class="dash-card"><h2>Recent activity</h2><div id="activity"></div></section>
+        </div>
+      </div>
+      <div class="dash-columns dash-tools">
+      <section class="dash-card" id="responseTools">
+        <div class="dashboard-bar"><h2>Response tools</h2><a href="response.html#journey">Private journey sharing</a><a href="response.html#insights">View demand</a></div>
+        <div id="volunteerTools" hidden>
+          <label><input type="checkbox" id="rankConsent"> Show whether I offered help in the last 90 days to improve Smart Match ranking.</label>
+          <button type="button" id="generateCode">Share my public donor card by QR</button>
+        </div>
+      </section>
+      <section class="dash-card" id="peerPanel">
+        <div class="dashboard-bar"><h2>Donors &amp; recipients</h2><a href="index.html#find-donors">Find available donors</a></div>
+        <p id="peerTotals" class="form-hint"></p>
+        <label id="sosOptWrap" hidden><input type="checkbox" id="sosOpt"> Alert me in the app about urgent requests for my blood group in my city or within 30 km of my saved location.</label>
+        <p class="form-hint">Open Chat on an accepted offer to exchange contact details or confirm a completed donation together. Peer confirmations are self-reported.</p>
+        <div id="sosTimeline"></div>
+        <button type="button" class="btn btn-outline btn-small" id="pushOpt">Enable device alerts</button>
+        <p class="form-hint" id="pushNote" role="status"></p>
+      </section>
+      </div>
+    </div>
+  </main>
+  <dialog id="peerChat" class="report-dialog" aria-labelledby="chatTitle">
+    <div class="dashboard-bar"><h2 id="chatTitle">Private chat</h2><button class="btn btn-outline btn-small" onclick="this.closest('dialog').close()">Close</button></div>
+    <p>Last 100 messages from the past 24 hours. Closing the request ends chat. Keep health records out of messages.</p>
+    <div id="messages" role="log" aria-label="Messages"></div>
+    <form id="chatForm"><input id="chatBody" maxlength="1000" required autocomplete="off" aria-label="Message" placeholder="Write a message"><button class="btn btn-primary">Send</button></form>
+    <div class="chat-tools"><button id="shareNumber">Share my number</button><button id="confirmPeer">Confirm donation</button><button id="reportPeer">Report</button><button id="blockPeer">Block</button></div>
+    <p id="chatNote" role="status"></p>
+  </dialog>
+  <dialog id="profileCode" class="report-dialog">
+    <h2>My public donor card</h2>
+    <div class="code-image"></div><a target="_blank" rel="noopener">Open public profile</a>
+    <p>Anyone who scans this code can see your public listing. A localhost link works on this device only.</p>
+    <form method="dialog"><button class="btn btn-outline">Close</button></form>
+  </dialog>
+</body>
+</html>

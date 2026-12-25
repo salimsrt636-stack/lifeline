@@ -7,6 +7,7 @@ const sb = hasSupabaseConfig ? window.supabase.createClient(config.url, config.a
 const $ = (id) => document.getElementById(id);
 let currentUser = null;
 let currentProfile = null;
+let profileLoadError = null;
 let donors = [];
 let requests = [];
 let userCoords = null;
@@ -98,10 +99,6 @@ function requestNeededBy(request) {
   if (request.created_at) return new Date(new Date(request.created_at).getTime() + 24 * 3600000).toISOString();
   return null;
 }
-function isValidOptionalPhone(phone) {
-  const digits = phone.replace(/\D/g, "");
-  return digits.length === 0 || (digits.length >= 7 && digits.length <= 15);
-}
 function showToast(message) {
   const t=$("toast"); t.textContent=message; t.classList.add("show");
   clearTimeout(showToast.timer); showToast.timer=setTimeout(()=>t.classList.remove("show"),3000);
@@ -125,7 +122,6 @@ document.querySelectorAll("#mainNav a").forEach(a=>a.addEventListener("click",()
 ["navSignup","heroDonate","ctaJoin"].forEach(id=>$(id).addEventListener("click",()=>currentUser?openDonorEditor():setAuthMode("signup")));
 $("heroRequest").addEventListener("click",()=>currentUser?openModal("requestModal"):setAuthMode("signup"));
 $("newRequestBtn").addEventListener("click",()=>currentUser?openModal("requestModal"):setAuthMode("signup"));
-$("navProfile").addEventListener("click",openProfile);
 document.querySelectorAll("[data-auth-mode]").forEach(b=>b.addEventListener("click",()=>setAuthMode(b.dataset.authMode)));
 function setAuthMode(mode) {
   authMode=mode;
@@ -197,6 +193,20 @@ $("recoveryForm").addEventListener("submit",async event=>{
   finally{submit.disabled=false;}
 });
 
+function clearPrivateFields() {
+  for (const id of ["donorForm","requestForm","authForm","recoveryForm","reportForm"]) $(id).reset();
+  for (const id of ["donorLatitude","donorLongitude","donorAvatarPath"]) $(id).value="";
+  for (const id of ["profileContent","requestDetailContent","profileTitle","donorMessage","requestMessage","authMessage","reportMessage","recoveryMessage"]) $(id).replaceChildren();
+  document.querySelectorAll(".modal-backdrop:not(.hidden)").forEach(modal=>closeModal(modal.id));
+  document.querySelectorAll("dialog[open]").forEach(dialog=>dialog.close());
+  selectedAvatarFile=null;
+  pendingReport=null;
+  userCoords=null;
+  releaseAvatarPreview();
+  updateAvatarPreview("person-1");
+  currentProfile=null;
+  profileLoadError=null;
+}
 async function refreshSession() {
   if (!sb) throw new Error("Supabase is not configured. Add the project URL and publishable key to supabase-config.js.");
   const {data:{session},error}=await sb.auth.getSession();
@@ -204,25 +214,42 @@ async function refreshSession() {
   currentUser=session?.user||null;
   if(currentUser) await loadCurrentProfile();
   sb.auth.onAuthStateChange((_event,session)=>{
+    if(currentUser && currentUser.id!==session?.user?.id)clearPrivateFields();
     currentUser=session?.user||null;
-    loadCurrentProfile().then(()=>{updateNav();loadData();}).catch(error=>{
-      console.error("Could not refresh Lifeline account data:",error);
-      showToast("Could not refresh your account data.");
-    });
+    updateNav();
+    if(_event==="INITIAL_SESSION")return;
+    setTimeout(async()=>{
+      try { await loadCurrentProfile();updateNav();await loadData(); }
+      catch(error){
+        console.error("Could not refresh Lifeline account data:",error);
+        showToast("Could not refresh your account data.");
+      }
+    },0);
   });
   updateNav();
 }
 function updateNav() {
   $("navLogin").classList.toggle("hidden",!!currentUser);
   $("navSignup").classList.toggle("hidden",!!currentUser);
-  $("navProfile").classList.toggle("hidden",!currentUser);
-  if(currentUser){$("navProfile").textContent=(currentProfile?.full_name||currentUser.email||"U").trim().charAt(0).toUpperCase();}
+  $("navDashboard").classList.toggle("hidden",!currentUser);
+  window.LifelineUI?.syncMenuAuth?.();
 }
 async function loadCurrentProfile() {
-  if(!currentUser){currentProfile=null;return;}
-  const {data,error}=await sb.from("profiles").select("*").eq("id",currentUser.id).maybeSingle();
-  if(error)throw error;
-  currentProfile=data||{id:currentUser.id,full_name:currentUser.user_metadata?.full_name||"",email:currentUser.email};
+  if(!currentUser){currentProfile=null;profileLoadError=null;return;}
+  const fallback={id:currentUser.id,full_name:currentUser.user_metadata?.full_name||"",email:currentUser.email};
+  try{
+    const {data,error}=await sb.from("profiles").select("*").eq("id",currentUser.id).maybeSingle();
+    if(currentUser?.id!==fallback.id)return;
+    if(error)throw error;
+    currentProfile=data||fallback;
+    profileLoadError=null;
+  }catch(error){
+    if(currentUser?.id!==fallback.id)return;
+    currentProfile=fallback;
+    profileLoadError=error;
+    console.error("Could not load saved profile details:",error);
+    showToast("Saved profile details could not be loaded. Check the Supabase schema and access policies.");
+  }
 }
 $("authForm").addEventListener("submit",async e=>{
   e.preventDefault();const name=$("authName").value.trim(),email=$("authEmail").value.trim().toLowerCase(),password=$("authPassword").value;
@@ -238,7 +265,7 @@ $("authForm").addEventListener("submit",async e=>{
         closeModal("authModal");
         showToast("Account created and you are now logged in.");
       }else{
-        setMessage("authMessage","Supabase requires email confirmation before sign-in. To allow immediate login, turn off Confirm email in your Supabase project's Authentication settings.",true);
+        setMessage("authMessage","Check your inbox for a confirmation link, then log in. If needed, choose Log in to resend the email.",true);
       }
     } else {
       const isEmail = email.includes("@");
@@ -250,6 +277,7 @@ $("authForm").addEventListener("submit",async e=>{
       const {data,error}=await sb.auth.signInWithPassword(credentials);if(error)throw error;
       currentUser=data.user;await loadCurrentProfile();closeModal("authModal");showToast("Welcome back.");
     }
+    if(currentUser && returnAfterLogin())return;
     updateNav();await loadData();
     if(currentUser&&location.hash==="#profile")await openProfile();
     else if(currentUser&&location.hash==="#request")openModal("requestModal");
@@ -261,24 +289,49 @@ async function ensureProfile(name,email){
   if(error)console.warn("Profile save:",error);
 }
 async function signOut() {
-  const {error}=await sb.auth.signOut();
-  if(error)throw error;
-  currentUser=null;currentProfile=null;updateNav();closeModal("profileModal");await loadData();showToast("You have logged out.");
+  try {
+    const {error}=await sb.auth.signOut();
+    if(error){
+      console.warn("Server signout error, signing out locally:", error);
+      await sb.auth.signOut({scope:"local"});
+    }
+  } catch(err) {
+    console.warn("Signout error:", err);
+    try { await sb.auth.signOut({scope:"local"}); } catch(_) {}
+  } finally {
+    clearPrivateFields();
+    currentUser=null;
+    currentProfile=null;
+    profileLoadError=null;
+    updateNav();
+    closeModal("profileModal");
+    await loadData();
+    showToast("You have logged out.");
+  }
 }
 
 async function loadData(){
   if(!sb)throw new Error("Supabase is not configured. Add the project URL and publishable key to supabase-config.js.");
-  const [d,r]=await Promise.all([
+  let [d,r]=await Promise.all([
     sb.from("public_donors").select("id,display_name,avatar_path,avatar_key,blood_group,city,phone,share_phone,available,note,latitude,longitude,reviewed,created_at").order("created_at",{ascending:false}),
     sb.from("open_blood_requests").select("id,patient_name,blood_group,hospital,city,units,needed_by,emergency,details,status,reviewed,created_at").order("created_at",{ascending:false})
   ]);
+  if(d.error&&d.error.message&&d.error.message.includes("avatar_path")){
+    d=await sb.from("public_donors").select("id,display_name,blood_group,city,phone,share_phone,available,note,latitude,longitude,reviewed,created_at").order("created_at",{ascending:false});
+  }
   if(d.error)throw new Error(`Could not load donor listings: ${d.error.message}`);
   if(r.error)throw new Error(`Could not load open requests: ${r.error.message}`);
   donors=(d.data||[]).map(x=>({...x,user_id:null,full_name:x.display_name||"Lifeline donor"}));
   if(currentUser){
-    const {data:ownDonor,error:ownDonorError}=await sb.from("donors")
+    let {data:ownDonor,error:ownDonorError}=await sb.from("donors")
       .select("id,user_id,display_name,avatar_path,avatar_key,blood_group,city,phone,share_phone,receive_request_emails,available,note,latitude,longitude,reviewed_at,created_at")
       .eq("user_id",currentUser.id).maybeSingle();
+    if(ownDonorError&&ownDonorError.message&&ownDonorError.message.includes("avatar_path")){
+      const retry=await sb.from("donors")
+        .select("id,user_id,display_name,blood_group,city,phone,share_phone,receive_request_emails,available,note,latitude,longitude,reviewed_at,created_at")
+        .eq("user_id",currentUser.id).maybeSingle();
+      ownDonor=retry.data;ownDonorError=retry.error;
+    }
     if(ownDonorError)throw new Error(`Could not load your donor profile: ${ownDonorError.message}`);
     if(ownDonor){
       const index=donors.findIndex(donor=>donor.id===ownDonor.id);
@@ -287,22 +340,66 @@ async function loadData(){
     }
   }
   requests=r.data||[];
-  renderDonors();renderRequests();$("statDonors").textContent=donors.length;$("statRequests").textContent=requests.length;
+  renderDonors();renderRequests();$("statDonors").textContent=donors.length;
 }
 function renderDonors(){
   const q=$("donorSearch").value.trim().toLowerCase(),blood=$("bloodFilter").value,avail=$("availabilityFilter").value;
   let list=donors.filter(d=>(!blood||d.blood_group===blood)&&(!avail||String(d.available)===avail)&&(!q||`${d.full_name} ${d.city}`.toLowerCase().includes(q)));
   if(userCoords)list=list.map(d=>({...d,_distance:distanceKm(userCoords.lat,userCoords.lon,d.latitude==null||d.latitude===""?NaN:Number(d.latitude),d.longitude==null||d.longitude===""?NaN:Number(d.longitude))})).sort((a,b)=>a._distance-b._distance);
   $("donorCount").textContent=`${list.length} donor profile${list.length===1?"":"s"} found`;
-  $("donorGrid").innerHTML=list.length?list.map(d=>`<article class="donor-card"><div class="donor-top">${avatarMarkup(d)}<div><h3 class="donor-name">${escapeHtml(d.full_name||"Lifeline donor")}</h3><div class="donor-location">⌖ ${escapeHtml(d.city||"Location not added")}${Number.isFinite(d._distance)?` · about ${Math.round(d._distance)} km away`:""}</div></div><div class="blood-badge">${escapeHtml(d.blood_group)}</div></div>${d.reviewed?'<span class="reviewed-badge">✓ Details reviewed</span>':""}<div class="donor-status ${d.available?"":"offline"}"><span>●</span>${d.available?"Available to donate":"Not available right now"}</div><p class="donor-note">${escapeHtml(d.note||"A community member willing to connect.")}</p><div class="donor-card-actions"><button class="btn btn-outline" data-donor-profile="${escapeHtml(d.id)}">View profile</button>${d.share_phone&&d.phone?`<a class="btn btn-primary" href="tel:${escapeHtml(d.phone)}">Contact donor</a>`:`<button class="btn btn-primary" data-contact="${escapeHtml(d.id)}">Request contact</button>`}<button class="btn btn-outline btn-small" data-report-kind="donor" data-report-id="${escapeHtml(d.id)}">Report</button></div></article>`).join(""):`<div class="empty-state">No donor profiles match those filters. Try another blood group or area.</div>`;
+  $("donorGrid").innerHTML=list.length?list.map(d=>`<article class="donor-card"><div class="donor-top">${avatarMarkup(d)}<div><h3 class="donor-name">${escapeHtml(d.full_name||"Lifeline donor")}</h3><div class="donor-location">⌖ ${escapeHtml(d.city||"Location not added")}${Number.isFinite(d._distance)?` · about ${Math.round(d._distance)} km away`:""}</div></div><div class="blood-badge">${escapeHtml(d.blood_group)}</div></div>${d.reviewed?'<span class="reviewed-badge">✓ Details reviewed</span>':""}<div class="donor-status ${d.available?"":"offline"}"><span>●</span>${d.available?"Available to donate":"Not available right now"}</div><p class="donor-note">${escapeHtml(d.note||"A community member willing to connect.")}</p><div class="donor-card-actions"><button class="btn btn-outline" data-donor-profile="${escapeHtml(d.id)}">View profile</button>${d.share_phone&&d.phone?`<a class="btn btn-primary" href="tel:${escapeHtml(d.phone)}">Contact donor</a>`:`<button class="btn btn-primary" data-contact="${escapeHtml(d.id)}">Invite donor</button>`}<button class="btn btn-outline btn-small" data-report-kind="donor" data-report-id="${escapeHtml(d.id)}">Report</button></div></article>`).join(""):`<div class="empty-state">${donors.length?"No donor profiles match these filters.":"No donor profiles are listed yet."}<div class="empty-actions"><button type="button" class="btn btn-outline btn-small"></button><a href="requests.html#requestFormSection">Post a request</a></div></div>`;
+  if(!list.length){
+    const action=$("donorGrid").querySelector("button");
+    action.textContent=donors.length?"Clear filters":"Register as a donor";
+    action.onclick=()=>{
+      if(!donors.length)return $("heroDonate").click();
+      for(const id of ["donorSearch","bloodFilter","availabilityFilter"])$(id).value="";
+      renderDonors();
+      $("donorSearch").focus();
+    };
+  }
+  renderDonorMap(list);
   document.querySelectorAll("[data-donor-profile]").forEach(b=>b.addEventListener("click",()=>showDonorProfile(b.dataset.donorProfile)));
   document.querySelectorAll("[data-contact]").forEach(b=>b.addEventListener("click",()=>contactDonor(b.dataset.contact)));
   document.querySelectorAll("[data-report-kind]").forEach(b=>b.addEventListener("click",()=>openReport(b.dataset.reportKind,b.dataset.reportId)));
 }
+function renderDonorMap(list){
+  const mapElement=$("donorMap"),pins=$("donorMapPins"),status=$("donorMapStatus");
+  const locations=new Map();
+  list.forEach(donor=>{
+    if(donor.latitude==null||donor.latitude===""||donor.longitude==null||donor.longitude==="")return;
+    const latitude=Number(donor.latitude),longitude=Number(donor.longitude);
+    if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude < -90||latitude > 90||longitude < -180||longitude > 180)return;
+    const roundedLatitude=Math.round(latitude*100)/100,roundedLongitude=Math.round(longitude*100)/100;
+    const key=`${roundedLatitude},${roundedLongitude}`;
+    locations.set(key,(locations.get(key)||0)+1);
+  });
+  if(!locations.size){
+    pins.innerHTML="";
+    mapElement.classList.add("map-empty");
+    status.textContent="No approximate map locations are available for these donors yet. Search by city or area instead.";
+    return;
+  }
+  mapElement.classList.remove("map-empty");
+  const areas=Array.from(locations,([key,count])=>{
+    const [latitude,longitude]=key.split(",").map(Number);
+    return {latitude,longitude,count};
+  });
+  const minLatitude=Math.min(...areas.map(area=>area.latitude)),maxLatitude=Math.max(...areas.map(area=>area.latitude));
+  const minLongitude=Math.min(...areas.map(area=>area.longitude)),maxLongitude=Math.max(...areas.map(area=>area.longitude));
+  pins.innerHTML=areas.map(area=>{
+    const left=maxLongitude===minLongitude?50:12+(area.longitude-minLongitude)/(maxLongitude-minLongitude)*76;
+    const top=maxLatitude===minLatitude?50:88-(area.latitude-minLatitude)/(maxLatitude-minLatitude)*76;
+    return `<span class="donor-map-pin" style="left:${left.toFixed(2)}%;top:${top.toFixed(2)}%" role="img" aria-label="${area.count} donor profile${area.count===1?"":"s"} in an approximate area"><span>${area.count}</span></span>`;
+  }).join("");
+  status.textContent=`${locations.size} approximate area${locations.size===1?"":"s"} shown. Pins are grouped and rounded to about 1 km; names, blood groups, and contact details are not shown. This preview stays in your browser.`;
+}
 function isUrgentRequest(request){const neededBy=requestNeededBy(request);return Boolean(request.emergency)||(neededBy&&new Date(neededBy).getTime()-Date.now()<=7200000);}
+bindRequestSharing($("requestGrid"));
 function renderRequests(){
   const activeRequests=requests.filter(r=>!requestNeededBy(r)||new Date(requestNeededBy(r)).getTime()>Date.now());
-  $("requestGrid").innerHTML=activeRequests.length?activeRequests.map(r=>`<article class="request-card ${isUrgentRequest(r)?"emergency":""}"><div class="request-card-head"><span class="urgent-tag">${isUrgentRequest(r)?"🚨 EMERGENCY REQUEST":"OPEN REQUEST"}</span><span class="request-blood">${escapeHtml(r.blood_group)}</span></div><h3>${escapeHtml(r.patient_name||"Blood request")}</h3>${r.reviewed?'<span class="reviewed-badge">✓ Details reviewed</span>':""}<div class="request-place">⌖ ${escapeHtml(r.hospital||r.location||"Location not specified")}, ${escapeHtml(r.city||"")}</div><div class="request-meta"><span>🩸 ${Number(r.units)||1} unit(s) needed</span><span>◷ ${escapeHtml(neededByText(requestNeededBy(r)))}</span></div><button class="btn btn-outline" data-request="${escapeHtml(r.id)}">I may be able to help →</button><button class="btn btn-outline btn-small" data-report-kind="request" data-report-id="${escapeHtml(r.id)}">Report request</button></article>`).join(""):`<div class="empty-state">There are no open requests right now. If you need blood, you can post a request.</div>`;
+  $("statRequests").textContent=activeRequests.length;
+  $("requestGrid").innerHTML=activeRequests.length?activeRequests.map(r=>`<article class="request-card ${isUrgentRequest(r)?"emergency":""}"><div class="request-card-head"><span class="urgent-tag">${isUrgentRequest(r)?"🚨 EMERGENCY REQUEST":"OPEN REQUEST"}</span><span class="request-blood">${escapeHtml(r.blood_group)}</span></div><h3>${escapeHtml(r.patient_name||"Blood request")}</h3>${r.reviewed?'<span class="reviewed-badge">✓ Details reviewed</span>':""}<div class="request-place">⌖ ${escapeHtml(r.hospital||r.location||"Location not specified")}, ${escapeHtml(r.city||"")}</div><div class="request-meta"><span>🩸 ${Number(r.units)||1} unit(s) needed</span><span>◷ ${escapeHtml(neededByText(requestNeededBy(r)))}</span></div><button class="btn btn-outline" data-request="${escapeHtml(r.id)}">I may be able to help →</button><button class="btn btn-outline btn-small" data-share-request="${escapeHtml(r.id)}">Share request</button><button class="btn btn-outline btn-small" data-report-kind="request" data-report-id="${escapeHtml(r.id)}">Report request</button></article>`).join(""):`<div class="empty-state">There are no open requests right now.<div class="empty-actions"><a class="btn btn-primary btn-small" href="requests.html#requestFormSection">Post a blood request</a></div></div>`;
   document.querySelectorAll("[data-request]").forEach(b=>b.addEventListener("click",()=>respondRequest(b.dataset.request)));
   document.querySelectorAll("[data-report-kind]").forEach(b=>b.addEventListener("click",()=>openReport(b.dataset.reportKind,b.dataset.reportId)));
 }
@@ -378,7 +475,7 @@ async function prepareAvatarImage(file) {
 $("donorForm").addEventListener("submit",async e=>{
   e.preventDefault();if(!currentUser){setAuthMode("signup");return;}
   const donorPhone=$("donorPhone").value.trim();
-  if(!isValidOptionalPhone(donorPhone)){setMessage("donorMessage","Enter a valid mobile number with 7 to 15 digits, or leave it blank.");return;}
+  if(!validContactNumber(donorPhone)){setMessage("donorMessage","Enter a valid mobile number with 7 to 15 digits, or leave it blank.");return;}
   const latitude=$("donorLatitude").value?Number($("donorLatitude").value):null,longitude=$("donorLongitude").value?Number($("donorLongitude").value):null;
   const oldAvatarPath = donors.find(donor => donor.user_id === currentUser.id)?.avatar_path || "";
   let uploadedAvatarPath = null;
@@ -398,7 +495,13 @@ $("donorForm").addEventListener("submit",async e=>{
       avatarPath = uploadedAvatarPath;
     }
     const record={user_id:currentUser.id,display_name:$("donorDisplayName").value.trim(),avatar_path:avatarPath,avatar_key:$("donorAvatarKey").value,blood_group:$("donorBlood").value,city:$("donorCity").value.trim(),phone:donorPhone||null,share_phone:$("donorSharePhone").checked,receive_request_emails:$("donorEmailAlerts").checked,available:$("donorAvailable").value==="true",note:$("donorNote").value.trim()||null,latitude,longitude};
-    const {error}=await sb.from("donors").upsert(record,{onConflict:"user_id"});if(error)throw error;
+    let {error}=await sb.from("donors").upsert(record,{onConflict:"user_id"});
+    if(error&&error.message&&error.message.includes("avatar_path")){
+      const {avatar_path,avatar_key,...fallbackRecord}=record;
+      const retry=await sb.from("donors").upsert(fallbackRecord,{onConflict:"user_id"});
+      error=retry.error;
+    }
+    if(error)throw error;
     profileSaved = true;
     if (oldAvatarPath && oldAvatarPath !== avatarPath) {
       const {error:removeError} = await sb.storage.from("donor-avatars").remove([oldAvatarPath]);
@@ -407,7 +510,7 @@ $("donorForm").addEventListener("submit",async e=>{
         console.error("Donor profile saved, but the previous photo could not be removed:", removeError);
       }
     }
-    const {error:historyError}=await sb.from("activity_history").insert({user_id:currentUser.id,record_type:"donation",title:"Donor profile saved",details:`Registered as ${record.blood_group} donor in ${record.city}`});
+    const {error:historyError}=await sb.from("activity_history").insert({user_id:currentUser.id,record_type:"account",title:"Donor profile saved",details:`Registered as ${record.blood_group} donor in ${record.city}`});
     if(historyError)console.warn("History record:",historyError);
     setMessage("donorMessage",oldPhotoCleanupFailed?"Donor profile saved, but the previous photo could not be removed from storage.":"Donor profile saved.",true);
     selectedAvatarFile = null;
@@ -428,24 +531,24 @@ $("donorForm").addEventListener("submit",async e=>{
 });
 $("requestForm").addEventListener("submit",async e=>{
   e.preventDefault();if(!currentUser){setAuthMode("signup");return;}
-  const urgencyHours=Number($("requestUrgency").value);
-  const phone=$("requestPhone").value.trim();
-  if(!isValidOptionalPhone(phone)){setMessage("requestMessage","Enter a valid mobile number with 7 to 15 digits, or leave it blank.");return;}
-  if($("requestSharePhone").checked&&!phone){setMessage("requestMessage","Enter a phone number before consenting to share it.");return;}
-  const record={user_id:currentUser.id,blood_group:$("requestBlood").value,hospital:$("requestLocation").value.trim(),city:$("requestCity").value.trim(),units:Number($("requestUnits").value),needed_by:new Date(Date.now()+urgencyHours*60*60*1000).toISOString(),emergency:$("requestEmergency").checked||urgencyHours<=2,details:$("requestDetails").value.trim()||null,status:"open"};
-  let notificationStatus="Email notification service was not called.";
-  let contactSaveError=false;
-  try{
-    const {data,error}=await sb.from("blood_requests").insert(record).select("id").single();if(error)throw error;
-    const {error:contactError}=await sb.from("request_contacts").upsert({request_id:data.id,user_id:currentUser.id,patient_name:$("requestName").value.trim(),phone:phone||null,share_phone:$("requestSharePhone").checked},{onConflict:"request_id"});
-    if(contactError){contactSaveError=true;console.error("Request published, but private contact details were not saved:",contactError);}
-    const {error:historyError}=await sb.from("activity_history").insert({user_id:currentUser.id,record_type:"request",title:"Blood request published",details:`${record.blood_group} needed at ${record.hospital}`});
-    if(historyError)console.warn("Request saved, but activity history was not recorded:",historyError);
-    const {data:notificationData,error:notifyError}=await sb.functions.invoke("notify-blood-request",{body:{requestId:data.id}});
-    if(notifyError){notificationStatus="Email alerts could not be sent. Contact Lifeline support if help is urgent.";console.warn("Request published, but matching donor email alerts were not sent:",notifyError);}
-    else notificationStatus=notificationData?.sent?`${notificationData.sent} opted-in matching donor(s) emailed.`:notificationData?.message||"No matching donors have opted in to email alerts.";
-    setMessage("requestMessage",contactSaveError?"Request published, but private contact details could not be saved. Edit the request to try again.":`Request published. ${notificationStatus}`,true);await loadData();showToast("Blood request published.");setTimeout(()=>closeModal("requestModal"),1200);
-  }catch(err){setMessage("requestMessage",err.message||"Could not publish request.");}
+  const form=e.currentTarget;
+  const submit=form.querySelector('[type="submit"]');
+  if(submit.disabled)return;
+  submit.disabled=true;
+  setMessage("requestMessage","Saving request...");
+  try {
+    const message=await saveBloodRequest(sb,form);
+    form.reset();
+    closeModal("requestModal");
+    setMessage("requestMessage","");
+    showToast(message);
+    try { await loadData(); }
+    catch { showToast("Request saved. Refresh the page to update listings."); }
+  } catch(error) {
+    setMessage("requestMessage",error.message||"Check your requests before trying again.");
+  } finally {
+    submit.disabled=false;
+  }
 });
 
 function openReport(targetType,targetId){
@@ -468,94 +571,135 @@ $("reportForm").addEventListener("submit",async event=>{
 async function contactDonor(id){
   const d=donors.find(x=>x.id===id);if(!d)return;
   if(d.share_phone&&d.phone){window.location.href=`tel:${d.phone}`;return;}
-  if(!currentUser){showToast("Create an account to record a contact request.");setAuthMode("signup");return;}
-  try{
-    const details=`Contact request for ${d.blood_group} donor in ${d.city}`;
-    const {error}=await sb.from("activity_history").insert({user_id:currentUser.id,record_type:"contact",title:"Donor contact requested",details});if(error)throw error;
-    showToast("Your interest was recorded in your history. The donor was not notified.");
-  }catch(err){showToast(err.message||"Could not record request.");}
+  if(!currentUser){showToast("Sign in to invite a donor.");setAuthMode("login");return;}
+  await window.LifelineUI.invite(sb,id);
 }
 function showDonorProfile(id){
   const d=donors.find(x=>x.id===id);if(!d)return;
-  $("profileContent").innerHTML=`<div class="profile-panel donor-public-profile">${avatarMarkup(d)}<h3>${escapeHtml(d.full_name||"Lifeline donor")}</h3><div class="profile-row"><span>Blood group</span><strong>${escapeHtml(d.blood_group)}</strong></div><div class="profile-row"><span>Location</span><strong>${escapeHtml(d.city||"Not provided")}</strong></div><div class="profile-row"><span>Availability</span><strong>${d.available?"Available":"Not available"}</strong></div><div class="profile-row"><span>Contact</span><strong>${d.share_phone&&d.phone?escapeHtml(d.phone):"Private — donor has not shared this number"}</strong></div><p class="donor-note">${escapeHtml(d.note||"No additional note.")}</p>${d.share_phone&&d.phone?`<a class="btn btn-primary btn-full" href="tel:${escapeHtml(d.phone)}">Contact donor</a>`:`<button class="btn btn-primary btn-full" id="profileContact">Record interest</button><p class="form-hint">This records your interest in your activity history; it does not notify the donor.</p>`}<button class="btn btn-outline btn-full" id="profileReportDonor">Report donor profile</button></div>`;
+  $("profileContent").innerHTML=`<div class="profile-panel donor-public-profile">${avatarMarkup(d)}<h3>${escapeHtml(d.full_name||"Lifeline donor")}</h3><div class="profile-row"><span>Blood group</span><strong>${escapeHtml(d.blood_group)}</strong></div><div class="profile-row"><span>Location</span><strong>${escapeHtml(d.city||"Not provided")}</strong></div><div class="profile-row"><span>Availability</span><strong>${d.available?"Available":"Not available"}</strong></div><div class="profile-row"><span>Contact</span><strong>${d.share_phone&&d.phone?escapeHtml(d.phone):"Private — donor has not shared this number"}</strong></div><p class="donor-note">${escapeHtml(d.note||"No additional note.")}</p>${d.share_phone&&d.phone?`<a class="btn btn-primary btn-full" href="tel:${escapeHtml(d.phone)}">Contact donor</a>`:`<button class="btn btn-primary btn-full" id="profileContact">Invite to my request</button><p class="form-hint">The donor can review your public request before offering help.</p>`}<button class="btn btn-outline btn-full" id="profileReportDonor">Report donor profile</button></div>`;
   const b=$("profileContact");if(b)b.addEventListener("click",()=>{closeModal("profileModal");contactDonor(id);});
   $("profileReportDonor").addEventListener("click",()=>openReport("donor",id));
   openModal("profileModal");
 }
 async function respondRequest(id){
   const r=requests.find(x=>x.id===id);if(!r)return;
-  if(!currentUser){setAuthMode("signup");showToast("Create an account to record your offer to help.");return;}
+  if(!currentUser){setAuthMode("signup");showToast("Create an account to see request details and offer help.");return;}
   try{
-    const details=`Offer to help with ${r.blood_group} request at ${r.hospital||r.location||r.city}`;
-    const {data:notification,error:notifyError}=await sb.functions.invoke("notify-request-owner",{body:{requestId:id}});
-    if(notifyError)throw new Error(`Your offer could not be emailed: ${notifyError.message}`);
-    if(!notification?.sent)throw new Error(notification?.message||"Your offer was not sent.");
-    showToast("Your offer was emailed to the request owner. They can reply using your shared donor contact details.");
-  }catch(err){showToast(err.message||"Could not save offer.");}
+    // Check if it's own request
+    const {data:ownReq}=await sb.from("blood_requests").select("id").eq("id",id).eq("user_id",currentUser.id).maybeSingle();
+    if(ownReq){
+      showToast("This is your own blood request! Other donors will use this button to offer help to you.");
+      return;
+    }
+
+    const neededByDate = r.needed_by ? new Date(r.needed_by) : null;
+    const urgencyText = neededByDate
+      ? (neededByDate.getTime()<Date.now() ? "Deadline passed" : `By ${neededByDate.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})} · ${neededByDate.toLocaleDateString()}`)
+      : "As soon as possible";
+
+    // Render the modal
+    const detailEl = $("requestDetailContent");
+    detailEl.innerHTML=`
+      <div class="profile-panel" style="margin-bottom:14px">
+        <div class="profile-row"><span>Blood group needed</span><strong style="color:#b91c32;font-size:18px">${escapeHtml(r.blood_group)}</strong></div>
+        <div class="profile-row"><span>Hospital / location</span><strong>${escapeHtml(r.hospital||"Not specified")}</strong></div>
+        <div class="profile-row"><span>City</span><strong>${escapeHtml(r.city||"Not specified")}</strong></div>
+        <div class="profile-row"><span>Units needed</span><strong>${escapeHtml(String(r.units||1))}</strong></div>
+        <div class="profile-row"><span>Urgency</span><strong>${escapeHtml(urgencyText)}</strong></div>
+        ${r.details?`<div class="profile-row"><span>Details</span><strong>${escapeHtml(r.details)}</strong></div>`:""}
+      </div>
+      <p class="form-hint">Your public donor alias accompanies your offer. Private chat opens once the recipient accepts. Confirm eligibility with a qualified professional.</p>
+      <button class="btn btn-outline btn-full" id="offerHelpRecordBtn">Send my offer to help</button>
+      <div id="offerHelpMsg" class="form-message" style="margin-top:8px" aria-live="polite"></div>
+    `;
+    openModal("requestDetailModal");
+
+    // Wire up offer-to-help button
+    $("offerHelpRecordBtn").addEventListener("click", async () => {
+      $("offerHelpRecordBtn").disabled=true;
+      const message=$("offerHelpMsg");
+      const button=$("offerHelpRecordBtn");
+      message.textContent="Sending offer...";
+      try {
+        message.textContent=await submitHelpOffer(sb,id);
+        button.textContent="Offer saved";
+      } catch(error) {
+        message.textContent="Offer could not be confirmed. "+error.message;
+        button.disabled=false;
+      }
+    });
+  }catch(err){showToast(err.message||"Could not load request details.");}
 }
 
 async function openProfile(){
   if(!currentUser){setAuthMode("login");return;}
-  await loadCurrentProfile();profileTab="personal";await renderProfile();openModal("profileModal");
+  profileTab="personal";
+  $("profileTitle").textContent=`Hello, ${(currentUser.user_metadata?.full_name||currentUser.email||"there").split(" ")[0]}`;
+  $("profileContent").innerHTML=`<div class="empty-state">Loading your profile…</div>`;
+  openModal("profileModal");
+  await loadCurrentProfile();
+  try{
+    await renderProfile();
+  }catch(error){
+    console.error("Could not render the profile:",error);
+    $("profileContent").innerHTML=`<p class="form-message" role="alert">${escapeHtml(error.message||"Your profile could not be loaded.")}</p>`;
+  }
 }
 async function getHistory(){
   const {data,error}=await sb.from("activity_history").select("*").eq("user_id",currentUser.id).order("created_at",{ascending:false}).limit(100);
   if(error)throw error;
   return data||[];
 }
-function exportDonorProfileCsv(donor){
-  if(!currentUser||!donor||donor.user_id!==currentUser.id){
-    showToast("Only your own donor profile can be exported.");
-    return;
-  }
-  const fields=[
-    ["Display name",donor.display_name],
-    ["Blood group",donor.blood_group],
-    ["City or area",donor.city],
-    ["Contact mobile",donor.phone],
-    ["Phone shared publicly",donor.share_phone],
-    ["Matching email alerts",donor.receive_request_emails],
-    ["Available",donor.available],
-    ["Note",donor.note],
-    ["Latitude",donor.latitude],
-    ["Longitude",donor.longitude],
-    ["Avatar choice",donor.avatar_key],
-    ["Profile photo path",donor.avatar_path],
-    ["Created at",donor.created_at]
-  ];
-  const csvCell=value=>{
-    let text=value == null ? "" : String(value);
-    if(/^[\s]*[=+\-@]/.test(text))text=`'${text}`;
-    return `"${text.replace(/"/g,'""')}"`;
-  };
-  const csv=["Field,Value",...fields.map(([label,value])=>`${csvCell(label)},${csvCell(value)}`)].join("\r\n");
-  const file=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"});
-  const url=URL.createObjectURL(file);
-  const link=document.createElement("a");
-  link.href=url;
-  link.download=`lifeline-donor-profile-${new Date().toISOString().slice(0,10)}.csv`;
-  link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
 async function renderProfile(){
+  const ownerId=currentUser.id;
   const myDonor=donors.find(d=>d.user_id===currentUser.id);
-  const history=await getHistory();
-  const donorHistory=history.filter(entry=>entry.record_type==="donation"||entry.record_type==="response");
-  const renderHistoryEntries=entries=>entries.length
+  let history=[];
+  let historyError=null;
+  try{
+    history=await getHistory();
+  }catch(error){
+    historyError=error;
+    console.error("Could not load profile activity:",error);
+  }
+  const donorHistory=history.filter(entry=>entry.record_type==="donation"||entry.record_type==="response"||entry.title==="Donor profile saved");
+  const renderHistoryEntries=entries=>historyError
+    ?`<div class="empty-state">Activity history could not be loaded.</div>`
+    :entries.length
     ?entries.map(entry=>`<div class="history-item"><strong>${escapeHtml(entry.title||entry.record_type||"Activity")}</strong>${escapeHtml(entry.details||"")}<div class="donor-location">${escapeHtml(dateText(entry.created_at))}</div></div>`).join("")
     :`<div class="empty-state">No recorded activity yet.</div>`;
   let myRequests=[];
-  const {data,error}=await sb.from("blood_requests").select("id,blood_group,hospital,city,units,needed_by,emergency,status,reviewed_at,created_at").eq("user_id",currentUser.id).order("created_at",{ascending:false});
-  if(error)throw error;
-  myRequests=data||[];
-  if(myRequests.length){
-    const {data:privateDetails,error:detailsError}=await sb.from("request_contacts").select("request_id,patient_name").eq("user_id",currentUser.id);
-    if(detailsError)throw detailsError;
-    const names=new Map((privateDetails||[]).map(item=>[item.request_id,item.patient_name]));
-    myRequests=myRequests.map(request=>({...request,patient_name:names.get(request.id)||"Private requester"}));
+  let requestsError=null;
+  let contactsError=null;
+  try{
+    const {data,error}=await sb.from("blood_requests").select("id,blood_group,hospital,city,units,needed_by,emergency,status,reviewed_at,created_at").eq("user_id",currentUser.id).order("created_at",{ascending:false});
+    if(error)throw error;
+    myRequests=data||[];
+  }catch(error){
+    requestsError=error;
+    console.error("Could not load profile requests:",error);
   }
+  if(myRequests.length&&!requestsError){
+    try{
+      const {data:privateDetails,error:detailsError}=await sb.from("request_contacts").select("request_id,patient_name").eq("user_id",currentUser.id);
+      if(detailsError)throw detailsError;
+      const names=new Map((privateDetails||[]).map(item=>[item.request_id,item.patient_name]));
+      myRequests=myRequests.map(request=>({...request,patient_name:names.get(request.id)||"Private requester"}));
+    }catch(error){
+      contactsError=error;
+      console.error("Could not load private request names:",error);
+    }
+  }
+  if(currentUser?.id!==ownerId)return;
+  const profileErrors=[
+    profileLoadError&&`Saved profile: ${profileLoadError.message||"could not be loaded"}`,
+    historyError&&`Activity history: ${historyError.message||"could not be loaded"}`,
+    requestsError&&`Blood requests: ${requestsError.message||"could not be loaded"}`,
+    contactsError&&`Private request names: ${contactsError.message||"could not be loaded"}`
+  ].filter(Boolean);
   $("profileTitle").textContent=`Hello, ${(currentProfile?.full_name||currentUser.email||"there").split(" ")[0]}`;
-  $("profileContent").innerHTML=`<div class="profile-tabs"><button data-profile-tab="personal" class="${profileTab==="personal"?"active":""}">Personal profile</button><button data-profile-tab="donor" class="${profileTab==="donor"?"active":""}">Blood donor profile</button><button data-profile-tab="history" class="${profileTab==="history"?"active":""}">Donor history (${donorHistory.length})</button></div><div id="profilePanel"></div><div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:15px"><button class="btn btn-primary" id="editDonor">${myDonor?"Edit donor profile":"Register as donor"}</button><button class="btn btn-outline" id="profileRequest">＋ New blood request</button><button class="btn btn-outline" id="signOutBtn">Log out</button><button class="btn btn-outline" id="deleteAccountBtn">Delete account and data</button></div>`;
+  const profileDisplayName=currentProfile?.full_name?.trim()||currentUser.email?.split("@")[0]||"Lifeline member";
+  const profileInitial=Array.from(profileDisplayName)[0]?.toLocaleUpperCase()||"L";
+  $("profileContent").innerHTML=`<section class="profile-summary"><div class="profile-summary-avatar" aria-hidden="true">${escapeHtml(profileInitial)}</div><div><p class="profile-summary-label">LIFELINE ACCOUNT</p><h3>${escapeHtml(profileDisplayName)}</h3><span>Manage your personal and donor details</span></div></section><div class="profile-tabs" role="group" aria-label="Profile sections"><button type="button" aria-pressed="${profileTab==="personal"}" data-profile-tab="personal" class="${profileTab==="personal"?"active":""}">Personal profile</button><button type="button" aria-pressed="${profileTab==="donor"}" data-profile-tab="donor" class="${profileTab==="donor"?"active":""}">Blood donor profile</button><button type="button" aria-pressed="${profileTab==="history"}" data-profile-tab="history" class="${profileTab==="history"?"active":""}">Donor history (${donorHistory.length})</button></div>${profileErrors.length?`<p class="form-message" role="alert">Some profile data could not be loaded: ${profileErrors.map(escapeHtml).join("; ")}</p>`:""}<div id="profilePanel"></div><div class="profile-actions"><button class="btn btn-primary" id="editDonor">${myDonor?"Edit donor profile":"Register as donor"}</button><button class="btn btn-outline" id="profileRequest">＋ New blood request</button><button class="btn btn-outline" id="signOutBtn">Log out</button><button class="btn btn-outline" id="deleteAccountBtn">Delete account</button></div>`;
   document.querySelectorAll("[data-profile-tab]").forEach(b=>b.addEventListener("click",()=>{profileTab=b.dataset.profileTab;renderProfile();}));
   $("editDonor").addEventListener("click",openDonorEditor);
   $("profileRequest").addEventListener("click",()=>{closeModal("profileModal");openModal("requestModal");});
@@ -568,7 +712,7 @@ async function renderProfile(){
       const {data,error}=await sb.functions.invoke("delete-account",{body:{}});
       if(error)throw error;
       await sb.auth.signOut({scope:"local"});
-      currentUser=null;currentProfile=null;updateNav();closeModal("profileModal");await loadData();
+      currentUser=null;currentProfile=null;profileLoadError=null;updateNav();closeModal("profileModal");await loadData();
       showToast(data?.photoCleanupWarning
         ? "Your account was deleted, but its profile photo could not be removed. Please contact support."
         : "Your account and associated data were deleted.");
@@ -576,11 +720,9 @@ async function renderProfile(){
   });
   const panel=$("profilePanel");
   if(profileTab==="personal"){
-    panel.innerHTML=`<div class="profile-panel"><h3>Personal profile</h3><div class="profile-row"><span>Full name</span><strong>${escapeHtml(currentProfile?.full_name||"Not provided")}</strong></div><div class="profile-row"><span>Email</span><strong>${escapeHtml(currentUser.email||"")}</strong></div><div class="profile-row"><span>Account created</span><strong>${escapeHtml(dateText(currentUser.created_at||currentUser.created_at))}</strong></div><p class="donor-note" style="margin-top:12px">This is your personal account. Your donor profile is separate and optional.</p></div>`;
+    panel.innerHTML=`<div class="profile-panel"><h3>Personal profile</h3><div class="profile-row"><span>Full name</span><strong>${escapeHtml(currentProfile?.full_name||"Not provided")}</strong></div><div class="profile-row"><span>Email</span><strong>${escapeHtml(currentUser.email||"")}</strong></div><div class="profile-row"><span>Account created</span><strong>${escapeHtml(dateText(currentUser.created_at))}</strong></div><p class="donor-note" style="margin-top:12px">This is your personal account. Your donor profile is separate and optional.</p></div>`;
   }else if(profileTab==="donor"){
-    panel.innerHTML=myDonor?`<div class="profile-panel">${avatarMarkup(myDonor)}<h3>Blood donor profile</h3><div class="profile-row"><span>Public display name</span><strong>${escapeHtml(myDonor.display_name||"Community donor")}</strong></div><div class="profile-row"><span>Blood group</span><strong>${escapeHtml(myDonor.blood_group)}</strong></div><div class="profile-row"><span>Location</span><strong>${escapeHtml(myDonor.city||"Not provided")}</strong></div><div class="profile-row"><span>Contact visibility</span><strong>${myDonor.share_phone&&myDonor.phone?"Shared with visitors":"Private"}</strong></div><div class="profile-row"><span>Matching request emails</span><strong>${myDonor.receive_request_emails?"Opted in":"Off"}</strong></div><div class="profile-row"><span>Availability</span><strong>${myDonor.available?"Available":"Unavailable"}</strong></div><div class="profile-row"><span>Review status</span><strong>${myDonor.reviewed?"Details reviewed by Lifeline":"Not reviewed"}</strong></div><p class="form-hint">This CSV contains your donor profile, including your mobile number and location if saved. Keep the downloaded file private.</p><button class="btn btn-outline" id="exportDonorCsv" type="button">Download my donor profile CSV</button><button class="btn btn-outline" id="removeDonorProfile" type="button">Remove donor profile</button></div>`:`<div class="empty-state">You have not created a donor profile yet. Register only if you want to volunteer.</div>`;
-    const exportDonorCsvButton=$("exportDonorCsv");
-    if(exportDonorCsvButton)exportDonorCsvButton.addEventListener("click",()=>exportDonorProfileCsv(myDonor));
+    panel.innerHTML=myDonor?`<div class="profile-panel">${avatarMarkup(myDonor)}<h3>Blood donor profile</h3><div class="profile-row"><span>Public display name</span><strong>${escapeHtml(myDonor.display_name||"Community donor")}</strong></div><div class="profile-row"><span>Blood group</span><strong>${escapeHtml(myDonor.blood_group)}</strong></div><div class="profile-row"><span>Location</span><strong>${escapeHtml(myDonor.city||"Not provided")}</strong></div><div class="profile-row"><span>Contact visibility</span><strong>${myDonor.share_phone&&myDonor.phone?"Shared with visitors":"Private"}</strong></div><div class="profile-row"><span>Matching request emails</span><strong>${myDonor.receive_request_emails?"Opted in":"Off"}</strong></div><div class="profile-row"><span>Availability</span><strong>${myDonor.available?"Available":"Unavailable"}</strong></div><div class="profile-row"><span>Review status</span><strong>${myDonor.reviewed?"Details reviewed by Lifeline":"Not reviewed"}</strong></div><button class="btn btn-outline" id="removeDonorProfile" type="button">Remove donor profile</button></div>`:`<div class="empty-state">You have not created a donor profile yet. Register only if you want to volunteer.</div>`;
     const removeDonorButton=$("removeDonorProfile");
     if(removeDonorButton)removeDonorButton.addEventListener("click",async()=>{
       if(!window.confirm("Remove your public donor listing and email-alert preferences? Your account and requests will remain."))return;
@@ -605,8 +747,8 @@ async function renderProfile(){
     });
   }else{
     const entries=[...history].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
-    const otherEntries=entries.filter(entry=>entry.record_type!=="donation"&&entry.record_type!=="response");
-    panel.innerHTML=`<div class="profile-panel"><h3>Donor activity</h3><p class="donor-note">Donor profile saves and successfully emailed offers are recorded here automatically. Completed donations are not inferred by Lifeline; confirm them with the blood bank before recording them.</p>${renderHistoryEntries(donorHistory)}<h3>Other account activity</h3>${renderHistoryEntries(otherEntries)}<h3>Your requests</h3>${myRequests.length?myRequests.map(r=>{const deadline=requestNeededBy(r);const expired=r.status==="open"&&deadline&&new Date(deadline).getTime()<=Date.now();const status=expired?"Expired":r.status||"open";return `<div class="history-item"><strong>${escapeHtml(r.patient_name||"Blood request")} · ${escapeHtml(r.blood_group)}</strong>${escapeHtml(r.hospital||"Location not specified")} · ${escapeHtml(status)}<div style="display:flex;gap:8px;margin-top:8px">${r.status==="open"&&!expired?`<a class="btn btn-outline btn-small" href="requests.html?edit=${encodeURIComponent(r.id)}#requestFormSection">Edit</a>`:""}${expired?`<button class="btn btn-primary btn-small" data-renew-request="${escapeHtml(r.id)}">Renew for 24 hours</button>`:r.status==="open"?`<button class="btn btn-outline btn-small" data-close-request="${escapeHtml(r.id)}">Close request</button>`:""}</div></div>`;}).join(""):`<div class="empty-state">You have not posted a request yet.</div>`}<a class="btn btn-outline" href="requests.html#my-requests">Manage all requests</a></div>`;
+    const otherEntries=entries.filter(entry=>!donorHistory.includes(entry));
+    panel.innerHTML=`<div class="profile-panel"><h3>Donor activity</h3><p class="donor-note">Completed donations are not inferred by Lifeline. <a href="dashboard.html">Log donations and track offers in the dashboard</a>.</p>${renderHistoryEntries(donorHistory)}<h3>Other account activity</h3>${renderHistoryEntries(otherEntries)}<h3>Your requests</h3>${requestsError?`<div class="empty-state">Your requests could not be loaded.</div>`:myRequests.length?myRequests.map(r=>{const deadline=requestNeededBy(r);const expired=r.status==="open"&&deadline&&new Date(deadline).getTime()<=Date.now();const status=expired?"Expired":r.status||"open";return `<div class="history-item"><strong>${escapeHtml(r.patient_name||"Blood request")} · ${escapeHtml(r.blood_group)}</strong>${escapeHtml(r.hospital||"Location not specified")} · ${escapeHtml(status)}<div style="display:flex;gap:8px;margin-top:8px">${r.status==="open"&&!expired?`<a class="btn btn-outline btn-small" href="requests.html?edit=${encodeURIComponent(r.id)}#requestFormSection">Edit</a>`:""}${expired?`<button class="btn btn-primary btn-small" data-renew-request="${escapeHtml(r.id)}">Renew for 24 hours</button>`:r.status==="open"?`<button class="btn btn-outline btn-small" data-close-request="${escapeHtml(r.id)}">Close request</button>`:""}</div></div>`;}).join(""):`<div class="empty-state">You have not posted a request yet.</div>`}<a class="btn btn-outline" href="requests.html#my-requests">Manage all requests</a></div>`;
     panel.querySelectorAll("[data-renew-request]").forEach(button=>button.addEventListener("click",async()=>{
       try{
         const id=button.dataset.renewRequest,needed_by=new Date(Date.now()+24*3600000).toISOString();
@@ -622,10 +764,27 @@ async function renderProfile(){
     }));
   }
 }
+function returnAfterLogin(){
+  if(location.hash!=="#login")return false;
+  const params=new URLSearchParams(location.search);
+  const id=params.get("request");
+  if(id && /^[0-9a-f-]{36}$/i.test(id))location.replace(requestLink(id));
+  else if(["sos","map","journey"].includes(params.get("next")))location.replace("response.html#"+params.get("next"));
+  else if(params.get("next")==="dashboard")location.replace("dashboard.html");
+  else return false;
+  return true;
+}
 async function init(){
   await refreshSession();
+  window.LifelineUI?.connect(sb,{openProfile,signOut});
+  if(currentUser && returnAfterLogin())return;
+  refreshWhileVisible(loadData);
   await loadData();
-  if(location.hash==="#profile"||location.hash==="#email-preferences"){
+  const sharedDonor=new URLSearchParams(location.search).get("donor");
+  if(sharedDonor){
+    if(donors.some(d=>d.id===sharedDonor))showDonorProfile(sharedDonor);
+    else showToast("This donor listing is unavailable.");
+  }else if(location.hash==="#profile"||location.hash==="#email-preferences"){
     await openProfile();
     if(location.hash==="#email-preferences"){profileTab="donor";await renderProfile();}
   }
@@ -650,8 +809,10 @@ async function init(){
 init().catch(error=>{
   console.error("Lifeline could not finish loading:",error);
   $("donorCount").textContent="Could not load donor profiles.";
-  $("donorGrid").innerHTML=`<div class="empty-state">${escapeHtml(error.message||"Lifeline data could not be loaded. Check Supabase setup and try again.")}</div>`;
-  $("requestGrid").innerHTML=`<div class="empty-state">${escapeHtml(error.message||"Lifeline data could not be loaded. Check Supabase setup and try again.")}</div>`;
+  for(const id of ["donorGrid","requestGrid"]){
+    $(id).innerHTML='<div class="empty-state">Unable to load listings. Check your connection and try again.<div class="empty-actions"><button class="btn btn-outline btn-small" type="button">Reload page</button></div></div>';
+    $(id).querySelector("button").onclick=()=>location.reload();
+  }
   $("statDonors").textContent="—";$("statRequests").textContent="—";
   showToast("Could not load Lifeline data. Check your cloud setup.");
 });

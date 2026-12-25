@@ -8,50 +8,95 @@ A responsive HTML/CSS/JavaScript blood donor community project. It includes:
 - Donor profiles can use one of six illustrated avatars or upload a photo. Uploaded images are resized and stored in the public Supabase `donor-avatars` bucket; they are visible to anyone viewing donor listings.
 - Blood requests with blood group, hospital/location, units and a required urgency deadline from 1 to 24 hours.
 - Smart Match filters available donors using a transparent potential ABO/Rh red-cell compatibility table and optionally prioritizes mapped profiles within 15 km. It is a discovery aid only; a qualified hospital or blood bank must confirm eligibility and compatibility through screening and crossmatching.
-- A dedicated nearby facilities page finds mapped hospitals, clinics and blood banks within approximately 15 km, sorted by distance, and links to directions.
+- A dedicated nearby facilities page uses one location-based search to show separate blood-bank and hospital lists within 15 km, sorted by distance. The page displays lists only and does not load a map.
 - Home and Blood Requests pages use the same Supabase project. Supabase configuration is required; the app does not provide local or offline accounts and records.
 - Signed-in users can view, edit, close, and reopen their own requests from their profile or the Blood Requests page.
 - Requests automatically leave public listings after their requested deadline; owners can renew or reopen them for 24 hours.
-- Requester names and phone numbers are held in the owner-only `request_contacts` table and are not exposed by the public listing or the base table's client column grants. A requester's phone is emailed only to opted-in matching recipients when the requester consents.
+- Requester names and phone numbers are held in the owner-only `request_contacts` table and are not exposed by the public listing or the base table's client column grants. A requester's phone is emailed only to opted-in matching recipients when the requester consents, and is shown to an offer's donor only after the requester accepts that offer.
 - Request forms validate phone numbers and provide explicit consent before sharing contact details.
 - Matching donor alerts and offer-to-help notifications use authenticated Supabase Edge Functions. Donor alerts go only to available donors who opted in.
 - Signed-in users can report a donor profile or blood request; reports are private to the reporter. Authorized moderators can review and action reports in `moderation.html`; users cannot set the review badge themselves.
 - Donors may opt in to location access; exact coordinates remain private and public donor cards expose only coordinates rounded to about 1 km.
+- The home page includes a locally rendered area preview using grouped, approximate donor-area pins. Names, blood groups and contact details are not placed on the map, and donor coordinates are not sent to a map-tile provider.
 - The Blood Requests page links back to the home page, donor search, contact section, and user profile.
 - An index-page Contact us section provides the Lifeline phone numbers and email address.
 - Automatic activity/history records for donor registration, requests and contact/response actions.
 - Location permission button and distance sorting for records with latitude/longitude.
-- Responsive layout, healthcare photos and donor/request filters.
+- Responsive layout, healthcare photos, donor/request filters, live community-listing counts and accessible reduced-motion styling.
+
+## Donor and recipient setup
+
+The only community participants are donors and recipients. A hospital or clinic is a meeting location. The directory lists volunteers, and a peer confirmation records what both participants report. Neither represents verified blood inventory.
+
+For a fresh project apply the following scripts in order. On an existing installation apply the missing updates. Always apply the peer migration last after re-running a baseline script.
+
+1. `supabase-schema.sql`
+2. `supabase/dashboard.sql`
+3. `supabase/response.sql`
+4. `supabase/migrations/202612240001_peer.sql`
+
+Enable pg_cron before steps 3 and 4 for unattended SOS expansion and expiry cleanup. Without it the recipient dashboard retries alerts when open, and expired positions and messages are filtered at read time. Confirm that the scheduled job `lifeline-peer-minute` runs and the Supabase Realtime publication includes `public.inbox`. Redeploy both email functions after applying the migration. Realtime uses inbox events to refresh private conversations with polling as a fallback.
+
+Donors opt into in-app SOS separately from email. Alerts start with up to five same-group volunteers in the city or within 5 km of a public meeting pin. After five and ten minutes without acceptance the limits rise to 15 and 30 candidates and the radius expands to 15 and 30 km. The system skips previously alerted accounts. City email alerts are independent. Use two separate test accounts to check invitations, acceptance, private messages, blocking and voluntary confirmation before a public launch.
+
+For installation, use HTTPS or localhost and select Install Lifeline in settings. The offline page never queues requests. Voice SOS uses browser recognition when available. Check the extracted values manually before publishing.
+
+Optional device alerts require an existing Web Push VAPID key pair. Put only its public key in the browser configuration as `pushPublicKey`. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` and a random `PUSH_HOOK_SECRET` as Supabase function secrets. Deploy `push-inbox` with the included function configuration. Add a database webhook on INSERT into `public.inbox` that posts to this function with the matching private `x-lifeline-hook` header. Test on a consenting device. The push text is generic.
+
+## Response centre
+
+Open `response.html` or use the SOS button. See [the two-account walkthrough](HACKATHON.md) for a rehearsal.
+
+- The SOS form asks for confirmation before publishing. A saved request can still appear when email fails. The owner dashboard displays the email dispatch count and status separately from offers and acceptances. A sent count is not a delivery receipt.
+- Smart Match first filters for available potential matches. With location enabled it excludes missing coordinates and limits results to about 15 km. Ranking adds 15 minus distance in km, two points for coordinates changed within 30 days, and one for an offer in the last 90 days when the donor enables public activity sharing. The indicator is optional. Old profiles without a recorded date receive no recency bonus.
+- The interactive map uses Leaflet and OpenStreetMap tiles. The viewed area is sent to the tile provider. Donor areas use rounded public coordinates. Owners can publish or remove a hospital pin on an urgent request. Selecting **Search 15 km here** sends the map centre to the nearby-facilities function. Facility data can be incomplete.
+- The journey view is separate. Accepted donors can start and stop sharing on a visible page for up to 30 minutes. Coordinates are rounded to three decimals before uploading every 20 seconds. Only the two participants can retrieve the latest point for an active accepted offer. The view polls every 10 seconds. Points expire from view after two minutes. Stopping explicitly requests deletion, and closing the request deletes its points. Enable pg_cron before running the response migration for automatic physical cleanup every minute. Without it, expired rows can remain until subsequent journey writes or request cleanup.
+- The six-month analytics page displays aggregate listing and self-reported donation counts, the average time to first offer among requests with offers, and an area heatmap. The gap compares counts of active requests and available same-group listings. It does not measure blood stock.
+- The assistant matches local keywords and suggests internal links. It does not send prompts to an AI service. QR generation runs locally and links to the public listing. Dark mode saves only the theme preference.
+- The account icon opens the profile from every page. The adjacent settings menu includes a saved dark-mode switch and a focused donor-privacy shortcut; dashboard and notifications stay in the existing navigation instead of being repeated.
+- Map and dashboard updates use polling. Keep the tab visible. Use HTTPS or localhost for geolocation. Vendor scripts in `assets/response` are Leaflet 1.9.4 and qrcode-generator 2.0.4.
+
+## Dashboard setup
+
+After applying `supabase-schema.sql`, run `supabase/dashboard.sql` and then `supabase/response.sql` in the same Supabase SQL Editor before publishing the frontend. Existing dashboard installations also need this update. The dashboard SQL repairs older private requester-contact tables by ensuring `patient_name` exists and `phone` remains optional. If request publishing reports that `request_contacts.patient_name` does not exist, rerun `supabase/dashboard.sql` in the SQL Editor, then retry. The dashboard migration reloads PostgREST's schema cache after creating its RPCs; if `public.my_offers()` is unavailable, the dashboard still loads its other panels, but offer details remain unavailable until you rerun `supabase/dashboard.sql` and reload the page. All request forms use `save_blood_request` to save the listing, private contact and activity together. Redeploy `notify-request-owner` and `notify-blood-request` to apply the listing visibility checks. Older email activity stays in profile history. The new offer tracker starts with offers submitted through this dashboard release.
+
+- Sign in and open **Dashboard** to pause or resume availability, log completed donations privately, manage offers, and mark requests fulfilled or cancelled. Donor profile edits and accepted offers never count as completed donations.
+- Open requests on the dashboard include **Find potential donors**, which opens Smart Match with that request's blood group and city prefilled.
+- The requester sees the donor's public display name or a volunteer label. Accepting an offer shares the requester's saved phone number with that donor; the dashboard confirms this before acceptance. Offer submissions and decisions create in-app notifications independently of email. Requests can have multiple accepted volunteers. Closing a request ends its offers.
+- The dashboard, homepage and request lists refresh every 30 seconds while visible. Draft forms remain open.
+- Moderators with the existing trusted moderator role can open **Admin** to review reports, monitor counts, hide or restore listings, or pause new posts and offers. Existing listings require separate moderation. Pausing does not disable account login.
+- Use **Share request** on a public request card to share a link or copy it to the clipboard. The link includes only the listing ID. Anyone with access to the site can read the public details. Localhost links work only on the same device.
 
 ## Run it locally first
 
-1. Extract the ZIP.
-2. Open the `Lifeline` folder in VS Code.
-3. Use the **Live Server** extension to open `index.html`. Geolocation generally requires `localhost` or HTTPS.
+1. Open the Lifeline folder in VS Code with Node.js 22 installed.
+2. Run `npm.cmd ci --ignore-scripts` to install the locked dependencies, then `npm.cmd test` to check the project.
+3. Run `npm.cmd start` and open the address printed by the terminal. The default is `http://127.0.0.1:5502`. If that port is busy, the server selects another free port. Press Ctrl+C to stop the server.
 4. Without Supabase configuration, account, donor and request features are unavailable. The site displays a setup message instead of creating local accounts or showing fabricated records.
 
 ## Data sources
 
 - Donor profiles, blood requests, and activity history are stored in the Supabase project you configure. The app intentionally ships with no donor or patient records; real listings come from users who choose to register or post requests.
-- Nearby hospitals, clinics, and blood banks are looked up live from OpenStreetMap through its Overpass services. Coverage and freshness vary by location, and the service may be unavailable; users should call facilities to confirm services and availability.
-- The nearby-facility request goes through the public `nearby-facilities` Supabase Edge Function, which validates coordinates and proxies the fixed 15 km OpenStreetMap query. The caller's coordinates are sent to that function and the Overpass provider for the search; Lifeline does not store them.
+- Nearby hospitals and blood banks are looked up live from OpenStreetMap through its Overpass services. Coverage and freshness vary by location, and the service may be unavailable; users should call facilities to confirm services and availability.
+- Nearby hospitals and blood banks are listed from OpenStreetMap data. No map tiles or map provider are loaded on the nearby-facilities page.
+- Nearby-facility searches normally go through the public `nearby-facilities` Supabase Edge Function. It validates coordinates and queries hospitals and blood banks within 15 km. If the function or a provider is unavailable, the browser can use a direct Overpass fallback. Location coordinates are sent to the facility-search service and OpenStreetMap providers; Lifeline does not store them.
 - Smart Match uses the ABO/Rh compatibility rules included in `smart-match.html` to find potential red-cell donor matches. This is not a separate donor dataset or medical advice; a qualified hospital or blood bank must determine actual compatibility.
 - Do not add real personal, donor, or patient data to the repository for testing. Use separate test accounts and clearly fictitious records in a non-production Supabase project.
 
 ## Deploy nearby facility search
 
-The nearby facilities feature uses a public Supabase Edge Function so the browser does not contact Overpass directly. It accepts only valid coordinates and runs a fixed 15 km healthcare-facility query; it does not require email-provider secrets or donor authentication.
+The nearby facilities feature normally uses a public Supabase Edge Function for a fixed 15 km coordinate search. The browser also has direct OpenStreetMap fallbacks if the function is unavailable. It does not require email-provider secrets or donor authentication.
 
 1. Configure `supabase-config.js` with your Supabase project URL and publishable/anon key as described below.
 2. Install and log in to the Supabase CLI, then link this folder to your project with `supabase link --project-ref YOUR_PROJECT_REF`.
 3. Deploy the function with `supabase functions deploy nearby-facilities`. The `supabase/config.toml` file configures this public search endpoint to accept requests without a user session.
-4. Publish the frontend pages. The Nearby Facilities page and the Blood Requests page both call this function.
+4. Publish the frontend pages. The Nearby Facilities page displays categorized lists and calls this function; the Blood Requests page links to it.
 
 ## Turn on real cloud accounts and synced data (Supabase Free tier)
 
 1. Create a project at https://supabase.com/ and wait for it to finish provisioning.
 2. In the Supabase dashboard, open **SQL Editor → New query**.
-3. Paste all of the current `supabase-schema.sql` and click **Run**. Re-run it after pulling schema updates; it creates the shared public views, ownership-enforced private contact policies, the public donor-photo bucket with owner-only upload/delete policies, report/moderator RPCs and response rate-limit records.
+3. Run `supabase-schema.sql`, `supabase/dashboard.sql` and `supabase/response.sql` in order. Re-run the scripts after pulling schema updates; it creates the shared public views, ownership-enforced private contact policies, the public donor-photo bucket with owner-only upload/delete policies, report/moderator RPCs and response rate-limit records.
 4. Open **Project Settings → API** (or **Connect**) and copy:
    - Project URL
    - Publishable/anon key (safe for browser use when RLS policies are configured)
@@ -99,7 +144,7 @@ If an email function or provider is not configured, the request remains saved in
 
 Use test accounts and fake requests only; do not test with real patient or donor information.
 
-1. Apply the current `supabase-schema.sql`, configure the browser URL/public key, and deploy both email functions.
+1. Apply `supabase-schema.sql`, `supabase/dashboard.sql` and `supabase/response.sql` in order, configure the browser URL/public key, and deploy both email functions.
 2. Create two separate test accounts with reachable test inboxes. Register one as an opted-in donor; create a test request from the other account.
 3. Verify both accounts can see public records, each can edit only their own profile/requests, and requester phone numbers are not returned by public views.
 4. Verify the donor alert reaches only the opted-in matching test account, an offer-to-help email reaches the request owner's test inbox, and the responder phone is absent unless shared.
@@ -131,15 +176,15 @@ The repository includes a GitHub Actions workflow that deploys the static fronte
 3. Push to the `main` branch or run **Deploy Lifeline to GitHub Pages** from the Actions tab. The workflow publishes only the frontend pages, JavaScript, stylesheet and Supabase browser configuration; it does not publish schema, tests, or Edge Function source.
 4. Add the deployed HTTPS site URL to Supabase Authentication URL Configuration.
 
-GitHub Pages only hosts the frontend: apply `supabase-schema.sql` and deploy Supabase Edge Functions separately. You can also host the static files on Cloudflare Pages or another static host; no build command is needed.
+GitHub Pages only hosts the frontend: apply `supabase-schema.sql`, `supabase/dashboard.sql` and `supabase/response.sql` in order and deploy Supabase Edge Functions separately. You can also host the static files on Cloudflare Pages or another static host; no build command is needed.
 
-Run the local checks with `npm test`. GitHub Actions runs the same Node.js checks for pushes and pull requests. These checks validate JavaScript syntax and important configuration/access-control invariants; they do not replace a live Supabase test with separate accounts.
+Run the local checks with `npm test`. This includes browser simulations using jsdom and transactional PostgreSQL tests using PGlite with simulated Supabase identities. GitHub Actions runs the same Node.js checks for pushes and pull requests. These checks validate JavaScript syntax and important configuration/access-control invariants; they do not replace a live Supabase test with separate accounts.
 
 ## Important security / product notes
 
 - Never use a Supabase `service_role` secret in browser JavaScript. Only use the public publishable/anon key and keep Row Level Security enabled.
 - Public requests are served through `open_blood_requests`, which replaces patient/requester names with a generic label. The base table's column grants also omit the name column. Names and phone numbers are stored in the owner-only `request_contacts` table.
-- Public requests show a generic requester label rather than the patient/requester name. Public donor cards show the display name the donor chooses, blood group, city/area, availability and note. Donor and requester mobile numbers are private unless the owner explicitly consents to share them. Precise coordinates are private; the public view rounds them to about 1 km for approximate sorting.
+- Public requests show a generic requester label rather than the patient/requester name. Public donor cards show the display name the donor chooses, blood group, city/area, availability and note. Requester mobile numbers are never public: email sharing requires opt-in, and dashboard sharing happens only with a donor whose offer the requester accepts. Precise coordinates are private; the public view rounds them to about 1 km for approximate sorting.
 - Expired requests are filtered from the public view; owners must renew an expired request before it appears again.
 - Reports are stored privately and require a human moderator to review them in `moderation.html`. Moderator access is controlled by a trusted Supabase app-metadata role claim.
 - The **Details reviewed** badge is set only through a moderator-controlled database update and is not a medical or donation verification.
@@ -151,7 +196,6 @@ Run the local checks with `npm test`. GitHub Actions runs the same Node.js check
 - Requesting contact with a donor who has not shared a phone number records your interest in your history; it does not notify the donor. The “I may be able to help” request action does send an email when its Edge Function is deployed and configured.
 - Confirm the support phone numbers and email shown publicly in `index.html` are addresses you intend to publish before deploying.
 - Before launch, publish a privacy notice and terms that match your deployment and applicable legal requirements. Donor contact details and precise locations are sensitive; collect them only as needed and explain how they are used.
-- Signed-in donors can download a CSV of their own profile from the Blood donor profile tab. It may include their mobile number and saved coordinates, so keep the exported file private.
 
 ## Folder structure
 
@@ -167,7 +211,7 @@ Run the local checks with `npm test`. GitHub Actions runs the same Node.js check
 - `supabase/config.toml` — Edge Function JWT configuration
 - `moderation.html` — moderator report review screen (trusted moderator claim required)
 - `smart-match.html` — potential donor matching by recipient blood group, area and optional nearby distance
-- `nearby.html` — nearby hospitals, clinics and blood banks within approximately 15 km
+- `nearby.html` — location-based hospital and blood-bank lists within 15 km
 - `tests/project.test.mjs` — project configuration and security-invariant checks
 - `.github/workflows/quality.yml` — Node-based checks on pushes and pull requests
 - `.github/workflows/deploy-pages.yml` — deploys the static site to GitHub Pages

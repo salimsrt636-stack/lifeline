@@ -8,8 +8,15 @@
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
+  <link rel="stylesheet" href="assets/response/centre.css">
+  <script src="assets/response/ui.js"></script>
+  <script src="assets/response/peers.js"></script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/response/icon-192.png">
+  <link rel="stylesheet" href="assets/response/peer.css">
+  <script src="assets/response/install.js"></script>
 </head>
-<body>
+<body class="app-page smart-match-page">
   <header class="header">
     <div class="container nav">
       <a class="brand" href="index.html"><span class="brand-mark">♥</span><span>Lifeline.<small> SMART DONOR MATCH</small></span></a>
@@ -19,6 +26,7 @@
         <a href="smart-match.html" aria-current="page">Smart match</a>
         <a href="requests.html">Blood requests</a>
         <a href="nearby.html">Nearby hospitals</a>
+        <a href="dashboard.html">Dashboard</a>
       </nav>
     </div>
   </header>
@@ -58,6 +66,7 @@
     const client = config?.url && config?.anonKey && window.supabase
       ? window.supabase.createClient(config.url, config.anonKey)
       : null;
+    window.LifelineUI?.connect(client);
     const compatibility = {
       "O-": ["O-"],
       "O+": ["O-", "O+"],
@@ -103,19 +112,35 @@
       menuToggle.setAttribute("aria-expanded", "false");
     }));
 
-    function renderMatches(donors, recipientGroup, city) {
+    const query = new URLSearchParams(location.search);
+    results.addEventListener("click",event=>{
+      const button=event.target.closest("[data-invite]");
+      if(button)window.LifelineUI.invite(client,button.dataset.invite);
+    });
+    const requestedGroup = query.get("group");
+    if (Object.hasOwn(compatibility,requestedGroup)) document.getElementById("recipientBlood").value=requestedGroup;
+    const requestedCity = query.get("city")?.trim();
+    if (requestedCity && requestedCity.length <= 100) document.getElementById("matchCity").value=requestedCity;
+    function renderMatches(donors, recipientGroup, city, signals = new Map()) {
       const cityFiltered = city
         ? donors.filter(donor => String(donor.city || "").toLocaleLowerCase().includes(city.toLocaleLowerCase()))
         : donors;
       const ranked = cityFiltered.map(donor => {
-        const latitude = Number(donor.latitude);
-        const longitude = Number(donor.longitude);
+        const latitude = donor.latitude;
+        const longitude = donor.longitude;
         const distance = coordinates && Number.isFinite(latitude) && Number.isFinite(longitude)
           ? distanceKm(coordinates.latitude, coordinates.longitude, latitude, longitude)
           : null;
-        return {...donor, distance};
+        const signal=signals.get(donor.id);
+        const reasons=["Available",donor.blood_group===recipientGroup?"Same group":"Potential group match"];
+        let score=0;
+        if(distance!==null)score+=Math.max(0,15-distance);
+        if(signal?.fresh){score+=2;reasons.push("Area saved within 30 days");}
+        if(signal?.responded){score+=1;reasons.push("Offered help within 90 days");}
+        return {...donor, distance, score, reasons};
       }).filter(donor => !coordinates || donor.distance !== null && donor.distance <= 15)
         .sort((left, right) => {
+          if (left.score !== right.score) return right.score-left.score;
           if (coordinates && left.distance !== right.distance) {
             if (left.distance === null) return 1;
             if (right.distance === null) return -1;
@@ -132,6 +157,7 @@
         return;
       }
       summary.textContent = `${ranked.length} available potential match${ranked.length === 1 ? "" : "es"} for ${recipientGroup}${city ? ` in ${city}` : ""}${coordinates ? " within approximately 15 km" : ""}.`;
+      summary.textContent += " Ranked by proximity (15 minus km when enabled), recent location (+2) and voluntarily shared offer activity (+1). These are coordination signals only.";
       results.innerHTML = ranked.map(donor => {
         const photo = donor.avatar_path
           ? client.storage.from("donor-avatars").getPublicUrl(donor.avatar_path).data.publicUrl
@@ -139,7 +165,7 @@
         const avatar = avatars[donor.avatar_key] || avatars["person-1"];
         const contact = donor.share_phone && donor.phone
           ? `<a class="btn btn-primary" href="tel:${esc(donor.phone)}">Contact donor</a>`
-          : `<a class="btn btn-outline" href="index.html#find-donors">View donor directory</a>`;
+          : `<button class="btn btn-outline" data-invite="${esc(donor.id)}">Invite donor</button>`;
         return `<article class="donor-card match-card">
           <div class="donor-top">
             <div class="donor-avatar">${avatar}${photo ? `<img src="${esc(photo)}" alt="" onerror="this.hidden=true">` : ""}</div>
@@ -148,9 +174,9 @@
             <span class="blood-badge">${esc(donor.blood_group)}</span>
           </div>
           <p class="match-note">Potential ABO/Rh match for ${esc(recipientGroup)} · ${esc(donor.blood_group)} donor</p>
-          <div class="donor-status ${donor.available ? "" : "offline"}"><span>●</span>${donor.available ? "Available to donate" : "Not available right now"}</div>
+          <p class="match-note"><strong>Why this match</strong> · ${esc(donor.reasons.join(" · "))}</p>
           ${donor.note ? `<p class="donor-note">${esc(donor.note)}</p>` : ""}
-          <div class="match-actions">${contact}<a class="btn btn-outline" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(donor.city || "blood bank")}">View area</a></div>
+          <div class="match-actions">${contact}</div>
         </article>`;
       }).join("");
     }
@@ -176,17 +202,28 @@
         const donors = [];
         const pageSize = 500;
         for (let offset = 0; ; offset += pageSize) {
-          const {data, error} = await client.from("public_donors")
+          let res = await client.from("public_donors")
             .select("id,display_name,avatar_path,avatar_key,blood_group,city,phone,share_phone,available,note,latitude,longitude,created_at")
             .eq("available", true)
             .in("blood_group", compatibleGroups)
             .order("created_at", {ascending: false})
             .range(offset, offset + pageSize - 1);
+          if (res.error && res.error.message && res.error.message.includes("avatar_path")) {
+            res = await client.from("public_donors")
+              .select("id,display_name,blood_group,city,phone,share_phone,available,note,latitude,longitude,created_at")
+              .eq("available", true)
+              .in("blood_group", compatibleGroups)
+              .order("created_at", {ascending: false})
+              .range(offset, offset + pageSize - 1);
+          }
+          const {data, error} = res;
           if (error) throw error;
           donors.push(...(data || []));
           if (!data || data.length < pageSize) break;
         }
-        renderMatches(donors, recipientGroup, city);
+        const {data:signals,error:signalError} = await client.rpc("match_signals");
+        renderMatches(donors, recipientGroup, city, new Map((signals||[]).map(row=>[row.id,row])));
+        if(signalError)summary.textContent+=" Recent activity and location dates are unavailable.";
       } catch (error) {
         console.error("Could not find donor matches:", error);
         summary.textContent = `Could not load potential matches: ${error.message}`;
@@ -196,6 +233,13 @@
     });
 
     locationButton.addEventListener("click", () => {
+      if (coordinates) {
+        coordinates = null;
+        locationButton.textContent = "⌖ Use my location";
+        results.replaceChildren();
+        summary.textContent = "Distance filter removed. Select Find matches to search again.";
+        return;
+      }
       if (!navigator.geolocation) {
         summary.textContent = "This browser does not support location access. Enter a city or area instead.";
         return;
@@ -203,13 +247,14 @@
       locationButton.disabled = true;
       locationButton.textContent = "Getting location…";
       navigator.geolocation.getCurrentPosition(position => {
+        results.replaceChildren();
         coordinates = {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude
         };
-        locationButton.textContent = "⌖ Within 15 km";
+        locationButton.textContent = "Remove 15 km filter";
         locationButton.disabled = false;
-        summary.textContent = "Location is used only in this browser to sort mapped donor profiles. Choose a blood group and find matches.";
+        summary.textContent = "Only mapped profiles within 15 km will appear. Select Find matches to update the results.";
       }, error => {
         coordinates = null;
         locationButton.textContent = "⌖ Use my location";

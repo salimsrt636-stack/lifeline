@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Response centre | Lifeline</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="assets/response/leaflet.css">
+  <link rel="stylesheet" href="assets/response/centre.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="assets/js/workflow.js"></script>
+  <script src="assets/response/leaflet.js"></script>
+  <script src="assets/response/ui.js"></script>
+  <script defer src="assets/response/centre.js"></script>
+  <script defer src="assets/response/voice.js"></script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/response/icon-192.png">
+  <link rel="stylesheet" href="assets/response/peer.css">
+  <script src="assets/response/install.js"></script>
+</head>
+<body class="app-page response-page">
+  <header class="header"><div class="container centre-bar">
+    <a class="brand" href="index.html"><span class="brand-mark">♥</span>Lifeline</a>
+    <a href="smart-match.html">Smart match</a><a href="requests.html">Requests</a>
+    <a class="btn btn-outline btn-small" href="dashboard.html">Dashboard</a>
+  </div></header>
+  <main class="container centre">
+    <section class="centre-hero">
+      <div class="eyebrow">COMMUNITY RESPONSE</div>
+      <h1>Response centre</h1>
+      <nav class="centre-tabs" aria-label="Response tools">
+        <a href="#sos">SOS request</a><a href="#map">Live map</a><a href="#insights">Demand</a>
+        <a href="#journey">Journey</a><a href="#assistant">Assistant</a>
+      </nav>
+    </section>
+    <p id="centreStatus" role="status"></p>
+    <section id="sos" class="centre-split">
+      <div class="centre-card">
+        <h2>Request urgent help</h2>
+        <p>For an emergency, contact local emergency services and the hospital directly. Lifeline cannot dispatch an ambulance or guarantee a donor.</p>
+        <details id="voiceTools">
+          <summary>Voice SOS · आवाज़ · వాయిస్</summary>
+          <label>Language <select id="voiceLang"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="te-IN">తెలుగు</option></select></label>
+          <p id="voiceHint"></p>
+          <label for="transcript">Speak or type a request</label>
+          <textarea rows="3" maxlength="300" id="transcript"></textarea>
+          <div class="centre-actions"><button id="listen">Start microphone</button><button id="parseSOS">Fill form</button></div>
+          <p role="status" id="voiceStatus"></p>
+        </details>
+        <form id="sosForm" class="form-grid">
+          <label>Private requester name<input id="requestName" required maxlength="100" autocomplete="name"></label>
+          <label>Blood group<select id="requestBlood" required><option value="">Select group</option></select></label>
+          <label>Meeting facility or area<input id="requestLocation" required maxlength="180"></label>
+          <label>City<input id="requestCity" required maxlength="100"></label>
+          <label>Units<input id="requestUnits" type="number" min="1" max="20" value="1" required></label>
+          <label>Needed within<select id="requestUrgency"><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="6">6 hours</option><option value="12">12 hours</option><option value="24">24 hours</option></select></label>
+          <input hidden type="checkbox" id="requestEmergency" checked>
+          <input hidden id="requestDetails"><input hidden id="requestPhone"><input hidden type="checkbox" id="requestSharePhone">
+          <p class="full-span">Location, city, group, units and deadline will be public. Same-group donors who opted in can receive city emails or in-app SOS alerts. Without acceptance, in-app outreach expands after 5 and 10 minutes. Add a public facility pin to include nearby areas.</p>
+          <button id="sendSOS" class="btn btn-primary full-span">Review &amp; send SOS</button>
+        </form>
+        <p role="status" id="sosResult"></p>
+      </div>
+      <aside class="centre-card accent"><div class="eyebrow">AFTER PUBLISHING</div><h2>Coordinate in one place</h2>
+        <ol><li>Check email alert counts and incoming offers on your dashboard.</li>
+        <li>Accept a donor's offer to open private chat. Always confirm compatibility and eligibility through a qualified professional.</li>
+        <li>Accepted donors can choose to share their journey. Mark the request fulfilled when the need is met.</li></ol>
+        <a href="dashboard.html#owned" class="btn btn-outline">Track my requests →</a>
+      </aside>
+    </section>
+    <section id="map" class="centre-card" hidden>
+      <h2>Emergency map</h2>
+      <p>Donor areas are approximate. Red pins are requester-selected hospitals. Map tiles send the viewed area to OpenStreetMap. Search sends the map centre to Lifeline and Overpass.</p>
+      <div class="centre-actions"><button id="locate">Centre on me</button><button id="facilities">Search 15 km here</button><button id="fit">Show all areas</button></div>
+      <div id="pinTools" hidden><p>Tap the hospital on the map. This pin will be public. Never mark your home or a patient's location.</p><button id="publishPin" disabled>Publish hospital pin</button> <button id="removePin">Remove pin</button></div>
+      <p id="mapStatus" role="status"></p>
+      <div id="areaMap" class="live-map" aria-label="Map of donor areas, requests and facilities"></div>
+      <div class="legend" id="mapLegend"></div>
+      <p id="mapCounts"></p><div id="mapList"></div>
+    </section>
+    <section id="insights" hidden>
+      <div class="centre-bar"><h2>Blood demand</h2><button id="reloadDemand">Refresh</button></div>
+      <p>Six calendar months including this month. Figures reflect Lifeline activity only. Listings and self-reported donations cannot establish hospital inventory.</p>
+      <div id="indicators" class="indicators"></div>
+      <div class="centre-split"><section class="centre-card"><h3>Units requested by group</h3><div id="groups"></div></section>
+        <section class="centre-card"><h3>Requests and donations</h3><p>Red · requests &nbsp; Green · self-reported donations</p><div id="trend"></div></section></div>
+      <section class="centre-card"><h3>Emergency demand by area</h3><p>Open urgent units by group. Darker cells indicate more units. The final column compares open requests with available same-group donor profiles in that area.</p>
+        <div id="heat"></div></section>
+    </section>
+    <section id="journey" class="centre-card" hidden>
+      <h2>Private journey sharing</h2>
+      <p>Available for accepted offers only. Sharing sends an approximate position to Lifeline and the requester every 20 seconds for up to 30 minutes while this page is visible. It stops when you leave. Old positions disappear from view within two minutes. Opening a map sends the viewed area to OpenStreetMap.</p>
+      <div id="journeyList"></div>
+      <button id="stopJourney" hidden>Stop sharing</button><p id="journeyStatus" role="status"></p>
+      <div id="travelMap" class="live-map" hidden aria-label="Shared journey position"></div>
+    </section>
+    <section id="assistant" class="centre-card" hidden>
+      <h2>Lifeline assistant</h2>
+      <p>Ask about a task or choose a shortcut. This guide uses local keyword matching and never sends messages or publishes requests for you.</p>
+      <div class="centre-actions" id="examples"><button>Find O+ donors near me</button><button>Nearby blood banks</button><button>Register as a donor</button><button>My active requests</button><button>Create a blood request</button></div>
+      <div id="conversation" role="log" aria-live="polite"></div>
+      <form id="ask" class="centre-actions"><input id="question" maxlength="240" required aria-label="Ask Lifeline" placeholder="What would you like to do?"><button class="btn btn-primary">Ask</button></form>
+    </section>
+  </main>
+</body></html>

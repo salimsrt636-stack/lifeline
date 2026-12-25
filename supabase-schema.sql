@@ -94,6 +94,8 @@ alter table public.blood_requests
   add column if not exists moderation_hidden boolean not null default false;
 alter table public.blood_requests
   alter column patient_name set default 'Private requester';
+alter table public.blood_requests
+  alter column patient_name drop not null;
 
 create table if not exists public.request_contacts (
   request_id uuid primary key references public.blood_requests(id) on delete cascade,
