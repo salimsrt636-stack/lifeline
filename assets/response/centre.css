@@ -444,3 +444,13 @@ html{scroll-padding-top:100px}
 .more-facilities[hidden]{display:none}
 .nearby-page .facility-card,#placeChoices button{overflow-wrap:anywhere;white-space:normal}
 @media(max-width:480px){.place-controls button{width:100%}}
+.nearby-page .facility-category-cards .facility-card{display:flex;flex-direction:column;container-type:inline-size}
+.facility-contact{margin-top:auto;padding-top:12px}
+.nearby-page .facility-contact p{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--ink);user-select:text}
+.facility-actions{display:flex;gap:8px;flex-wrap:wrap}
+.facility-actions a{display:flex;align-items:center;justify-content:center;gap:6px;flex:1 0 auto;min-height:44px;padding:8px 10px;border:1px solid var(--red);border-radius:11px;color:var(--red);font-size:13px;font-weight:700}
+.facility-actions .facility-directions{background:#b91c32;border-color:#b91c32;color:white}
+.facility-actions svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+.facility-actions a:hover{box-shadow:0 3px 10px #b91c3226;text-decoration:underline}
+.facility-actions a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@container (max-width:280px){.facility-actions a{flex-basis:100%}}

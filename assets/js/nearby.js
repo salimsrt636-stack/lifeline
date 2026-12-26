@@ -49,6 +49,16 @@ function getCoordinates(el) {
   return { lat: Number(lat), lon: Number(lon) };
 }
 
+function facilityPhone(tags) {
+  for (const field of ["contact:phone", "phone", "contact:mobile", "mobile"]) {
+    for (const entry of String(tags[field] || "").split(/[;,/]/)) {
+      const number = entry.replace(/[\s().-]/g, "");
+      if (/^\+?\d{6,15}$/.test(number)) return number;
+    }
+  }
+  return "";
+}
+
 function prepareFacilities(elements, anchorLat, anchorLon) {
   const places = elements.map(el => {
     const tags = el.tags || {};
@@ -56,6 +66,7 @@ function prepareFacilities(elements, anchorLat, anchorLon) {
     return {
       name: tags.name || tags["name:en"] || "Unnamed medical facility",
       type: facilityType(tags),
+      phone: facilityPhone(tags),
       address: [tags["addr:street"], tags["addr:suburb"], tags["addr:city"]].filter(Boolean).join(", "),
       lat,
       lon,
@@ -63,8 +74,37 @@ function prepareFacilities(elements, anchorLat, anchorLon) {
     };
   }).filter(p => p.type && Number.isFinite(p.lat) && Number.isFinite(p.lon) && p.distance <= radiusKm);
 
-  const unique = [...new Map(places.map(p => [`${p.type}|${p.name}|${p.lat.toFixed(5)}|${p.lon.toFixed(5)}`, p])).values()];
-  return unique.sort((a, b) => a.distance - b.distance);
+  const unique = new Map();
+  for (const place of places) {
+    const key = `${place.type}|${place.name}|${place.lat.toFixed(5)}|${place.lon.toFixed(5)}`;
+    const existing = unique.get(key);
+    if (!existing) unique.set(key, place);
+    else {
+      existing.phone ||= place.phone;
+      existing.address ||= place.address;
+    }
+  }
+  return [...unique.values()].sort((a, b) => a.distance - b.distance);
+}
+
+function facilityActions(place) {
+  const coordinates = `${place.lat},${place.lon}`;
+  const destination = encodeURIComponent(coordinates);
+  const name = escapeHTML(place.name);
+  const lookup = encodeURIComponent(`${place.name} ${place.address} near ${coordinates}`);
+  const phoneIcon = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h4l2 5-3 2a16 16 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>';
+  const call = place.phone
+    ? `<a href="tel:${place.phone}" aria-label="Call ${name} at ${place.phone}">${phoneIcon}Call</a>`
+    : `<a href="https://www.google.com/maps/search/?api=1&amp;query=${lookup}" target="_blank" rel="noopener noreferrer" aria-label="Find number for ${name} on Google Maps">${phoneIcon}Find number</a>`;
+  return `<div class="facility-contact">
+    <p>${place.phone || "No phone number listed"}</p>
+    <div class="facility-actions">
+      ${call}
+      <a class="facility-directions" href="https://www.google.com/maps/dir/?api=1&amp;destination=${destination}" target="_blank" rel="noopener noreferrer" aria-label="Get directions to ${name} in Google Maps">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 10 10-10 10L2 12Z M9 15v-4h7m-3-3 3 3-3 3"/></svg>Get directions
+      </a>
+    </div>
+  </div>`;
 }
 
 function renderFacilityCards(places) {
@@ -77,6 +117,7 @@ function renderFacilityCards(places) {
       <p class="muted">${escapeHTML(place.type)}${distance}</p>
       <h3>${escapeHTML(place.name)}</h3>
       <p>${escapeHTML(place.address || "Address not listed on OpenStreetMap")}</p>
+      ${facilityActions(place)}
     </article>`;
   }).join("");
 }

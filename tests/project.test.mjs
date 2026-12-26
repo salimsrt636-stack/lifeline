@@ -250,6 +250,27 @@ test("nearby results use mapped categories, preserve shared locations and enforc
   assert.deepEqual(Array.from(places, p => p.type), ["Hospital", "Blood bank"]);
 });
 
+test("facility cards retain valid phone numbers and route to each facility's own coordinates", async () => {
+  const { prepareFacilities, renderFacilityCards } = await nearbyContext();
+  const hospital = { amenity:"hospital", name:'A & B "Clinic"' };
+  const sites = prepareFacilities([
+    {lat:12, lon:77, tags:{...hospital, "contact:phone":"+91 (80) 1234-5678;08012345679"}},
+    {lat:12, lon:77, tags:hospital},
+    {center:{lat:12.01,lon:77.02}, tags:{healthcare:"blood_bank", phone:"not available", mobile:"080-12345678"}},
+    {lat:12.02, lon:77.03, tags:{amenity:"hospital", name:"Town", phone:'123456" onclick="bad()'}}
+  ],12,77);
+  assert.equal(sites.length,3);
+  const cards=renderFacilityCards(sites);
+  assert.match(cards,/href="tel:\+918012345678"/);
+  assert.match(cards,/href="tel:08012345678"/);
+  assert.match(cards,/A &amp; B &quot;Clinic&quot;/);
+  assert.doesNotMatch(cards,/onclick=/);
+  assert.match(cards,/Find number/);
+  for(const site of sites) {
+    assert.ok(cards.includes("destination="+encodeURIComponent(site.lat+","+site.lon)));
+  }
+});
+
 test("nearby search recovers from an incomplete provider response without AbortSignal.timeout", async () => {
   const calls=[];
   const context=await nearbyContext(async url=>{
