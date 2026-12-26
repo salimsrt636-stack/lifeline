@@ -2,11 +2,14 @@
   const root=document.documentElement;
   try{root.dataset.theme=localStorage.getItem("lifeline-theme")||"light";}catch{}
   let client,sequence=0,account={};
+  let signedIn=false,syncMenuAuth=()=>{};
   function updateAccount(session){
+    signedIn=Boolean(session?.user);
     const logout=document.getElementById("settingsLogout");
     if(logout)logout.hidden=!session;
     const login=document.getElementById("settingsLogin");
     if(login)login.hidden=!!session;
+    syncMenuAuth();
   }
   const count = async () => {
     const badge=document.getElementById("unreadBadge");
@@ -25,16 +28,23 @@
     }catch{badge.hidden=true;}
   };
   window.LifelineUI={
+    availability(days){
+      if(!Number.isInteger(days)||days<0)return "";
+      if(days===0)return "Confirmed in the last 24 hours";
+      if(days>=7)return "Not reconfirmed this week";
+      return days===1?"Confirmed 1 day ago":"Confirmed "+days+" days ago";
+    },
     connect(db,actions={}){
       account=actions;
       if(!db||client)return;
       client=db;
-      let channel,uid;
+      let channel,uid=null;
       db.auth.onAuthStateChange((event,session)=>{
         updateAccount(session);
         const id=session?.user.id;
         if(uid===id)return;
         uid=id;
+        window.dispatchEvent(new CustomEvent("lifeline-session",{detail:id||null}));
         if(channel)db.removeChannel(channel);
         channel=null;
         if(id&&db.channel){
@@ -130,16 +140,16 @@
     }).join("");
     const authActions=document.getElementById("navLogin")
       ?`<div class="site-menu-actions"><button type="button" data-site-auth="login">Log in</button><button type="button" data-site-auth="signup">Join Lifeline</button></div>`
-      :`<div class="site-menu-actions"><a href="index.html#login">Log in</a><a href="index.html#join">Join Lifeline</a></div>`;
+      :`<div class="site-menu-actions"><a href="index.html#login" data-site-auth="login">Log in</a><a href="index.html#join" data-site-auth="signup">Join Lifeline</a></div>`;
     document.body.insertAdjacentHTML("beforeend",`<dialog class="site-menu" id="siteMenu" aria-labelledby="siteMenuTitle">
       <div class="site-menu-head"><a class="brand" href="index.html"><span class="brand-mark">♥</span><span id="siteMenuTitle">Lifeline<span class="brand-dot">.</span></span></a><button type="button" class="site-menu-close" aria-label="Close site menu">×</button></div>
       <div class="site-menu-nav" role="navigation" aria-label="Main navigation">${links}</div>${authActions}
     </dialog>`);
     const menu=document.getElementById("siteMenu");
-    const syncMenuAuth=()=>{
+    syncMenuAuth=()=>{
       menu.querySelectorAll("[data-site-auth]").forEach(button=>{
         const source=document.getElementById(button.dataset.siteAuth==="login"?"navLogin":"navSignup");
-        button.hidden=!source||source.classList.contains("hidden");
+        button.hidden=source?source.classList.contains("hidden"):signedIn;
       });
     };
     window.LifelineUI.syncMenuAuth=syncMenuAuth;

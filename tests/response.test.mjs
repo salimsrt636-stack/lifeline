@@ -26,6 +26,7 @@ async function open(t,hash){
   w.LIFELINE_SUPABASE_CONFIG={url:"test",anonKey:"test"};
   w.supabase={createClient:()=>db};
   w.eval(await read("assets/js/workflow.js"));
+  w.eval(await read("assets/response/assistant.js"));
   w.eval(await read("assets/response/centre.js"));
   await wait();
   return {w,calls,get:id=>w.document.getElementById(id)};
@@ -107,10 +108,13 @@ test("settings opens useful account shortcuts and persists the appearance choice
   assert.equal(w.document.documentElement.dataset.theme,"light");
   assert.equal(dark.getAttribute("aria-pressed"),"false");
   assert.equal(light.getAttribute("aria-pressed"),"true");
-  let signedOut=false,profileOpened=false;
-  w.LifelineUI.connect({auth:{onAuthStateChange(fn){fn("SIGNED_IN",{user:{id:"test"}});}}},{
+  let authChange,signedOut=false,profileOpened=false;
+  w.LifelineUI.connect({auth:{onAuthStateChange(fn){authChange=fn;}}},{
     signOut(){signedOut=true;},openProfile(){profileOpened=true;}
   });
+  authChange("SIGNED_IN",{user:{id:"test"}});
+  assert.equal(w.document.querySelector('#siteMenu [data-site-auth="login"]').hidden,true);
+  assert.equal(w.document.querySelector('#siteMenu [data-site-auth="signup"]').hidden,true);
   dialog.querySelector(".account-trigger").click();
   assert.equal(profileOpened,true);
   assert.equal(dialog.open,false);
@@ -120,10 +124,35 @@ test("settings opens useful account shortcuts and persists the appearance choice
   dialog.querySelector("#settingsLogout").click();
   assert.equal(signedOut,true);
   assert.equal(dialog.open,false);
+  authChange("SIGNED_OUT",null);
+  assert.equal(w.document.querySelector('#siteMenu [data-site-auth="login"]').hidden,false);
+  assert.equal(w.document.querySelector('#siteMenu [data-site-auth="signup"]').hidden,false);
   trigger.click();
   w.document.getElementById("closeSettings").click();
   assert.equal(dialog.open,false);
   assert.ok(w.document.querySelector(".mobile-dock"));
   const styles=await read("assets/response/centre.css");
   assert.match(styles,/@media\(max-width:760px\)[\s\S]*?\.settings-trigger\{width:40px;height:40px/);
+});
+
+test("Nearby Care mobile menu reflects the signed-in Supabase session",async t=>{
+  const dom=new JSDOM(await read("nearby.html"),{
+    url:"https://example.org/life/nearby.html",runScripts:"outside-only",pretendToBeVisual:true
+  });
+  t.after(()=>dom.window.close());
+  const w=dom.window;
+  w.eval(await read("assets/response/ui.js"));
+  w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
+  let authChange;
+  w.LifelineUI.connect({auth:{onAuthStateChange(fn){authChange=fn;}}});
+  const login=w.document.querySelector('#siteMenu [data-site-auth="login"]');
+  const signup=w.document.querySelector('#siteMenu [data-site-auth="signup"]');
+  assert.ok(login);
+  assert.ok(signup);
+  authChange("INITIAL_SESSION",{user:{id:"member"}});
+  assert.equal(login.hidden,true);
+  assert.equal(signup.hidden,true);
+  authChange("SIGNED_OUT",null);
+  assert.equal(login.hidden,false);
+  assert.equal(signup.hidden,false);
 });

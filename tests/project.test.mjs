@@ -206,6 +206,8 @@ test("nearby facilities page searches the 15 km area and handles browser executi
   assert.match(nearby, /id="findNearby"/);
   assert.match(nearby, /Blood banks within 15 km/);
   assert.match(nearby, /Hospitals within 15 km/);
+  assert.match(nearby, /@supabase\/supabase-js@2/);
+  assert.match(nearby, /src="supabase-config\.js"/);
   assert.doesNotMatch(nearby, /districtSearchForm|districtState|districtName|state and district/i);
   assert.match(requests, /href="nearby\.html"/);
   assert.doesNotMatch(requests, /functions\/v1\/nearby-facilities/);

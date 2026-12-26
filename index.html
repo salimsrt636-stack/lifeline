@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
+  <script src="assets/response/qrcode.js"></script>
   <script src="assets/js/workflow.js"></script>
   <link rel="stylesheet" href="assets/response/centre.css">
   <script src="assets/response/ui.js"></script>
@@ -19,6 +20,7 @@
   <link rel="apple-touch-icon" href="assets/response/icon-192.png">
   <link rel="stylesheet" href="assets/response/peer.css">
   <script src="assets/response/install.js"></script>
+<script defer src="assets/response/i18n.js"></script>
 </head>
 <body>
   <div class="topbar"><div class="container topbar-inner"><span>🩸 Every donation can help save a life</span><span class="topbar-right">If this is a medical emergency, contact local emergency services.</span></div></div>
@@ -52,11 +54,42 @@
           <button class="hero-request-link" id="heroRequest">Need to request blood? Start here →</button>
           <div class="trust-row"><div class="trust-avatars"><span>🧑🏽</span><span>👩🏻</span><span>🧔🏾</span><span>👩🏽</span></div><div><strong>Local people. Real help.</strong><small>Built around community support</small></div></div>
         </div>
-        <img class="home-pulse" src="assets/response/pulse.svg" alt="">
+        <figure class="hero-visual">
+          <div class="hero-shape" aria-hidden="true"></div>
+          <img class="hero-photo" src="https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&amp;fit=crop&amp;w=1200&amp;q=85" alt="A volunteer donating blood at a collection center" width="1200" height="708" fetchpriority="high">
+          <figcaption class="photo-credit">A community donation, one person at a time</figcaption>
+          <div class="floating-card blood-card"><span class="blood-icon" aria-hidden="true">♥</span><span><strong>Give blood. Give hope.</strong><small>Every willing donor matters</small></span></div>
+          <div class="floating-card people-card"><span class="mini-check" aria-hidden="true">✓</span><span><strong>Community support</strong><small>Connect with care</small></span></div>
+        </figure>
       </div>
     </section>
 
     <section class="stats-section" aria-label="Lifeline community snapshot"><div class="container"><div class="snapshot-label"><span class="snapshot-live" aria-hidden="true"></span> COMMUNITY SNAPSHOT <span></span></div><div class="stats-grid"><div><strong id="statDonors" aria-live="polite">—</strong><span>Registered donor profiles</span></div><div><strong id="statRequests" aria-live="polite">—</strong><span>Open blood requests</span></div><div><strong>8</strong><span>Blood groups supported</span></div><div class="stat-note"><span class="stat-heart">♥</span><span>Privacy-first connections</span></div></div><p class="snapshot-note">Counts reflect current Lifeline listings. Donor availability and medical eligibility must be confirmed directly.</p></div></section>
+
+    <section class="assistant-section" aria-labelledby="homeAssistantTitle">
+      <div class="container">
+        <div class="home-assistant">
+          <div class="home-assistant-content">
+            <div class="eyebrow">A LITTLE HELP, RIGHT HERE</div>
+            <h2 id="homeAssistantTitle">Ask the Lifeline assistant</h2>
+            <p>Get a quick guide to donors, requests, nearby facilities, and your account. Answers stay on this device and link you to the right page.</p>
+            <div class="assistant-prompts" aria-label="Suggested questions">
+              <button type="button" data-assistant-question="Find O+ donors near me">Find O+ donors</button>
+              <button type="button" data-assistant-question="Nearby blood banks">Nearby blood banks</button>
+              <button type="button" data-assistant-question="Log in to my account">Log in help</button>
+              <button type="button" data-assistant-question="Create a blood request">Create a request</button>
+            </div>
+            <form id="homeAssistantForm" class="home-assistant-form">
+              <label class="visually-hidden" for="homeAssistantQuestion">Ask Lifeline</label>
+              <input id="homeAssistantQuestion" type="text" maxlength="240" autocomplete="off" placeholder="Ask about donors, requests, or your account">
+              <button class="btn btn-primary" type="submit">Ask <span aria-hidden="true">→</span></button>
+            </form>
+            <div id="homeAssistantAnswer" class="home-assistant-answer" role="status" aria-live="polite" hidden></div>
+          </div>
+          <div class="assistant-visual" aria-hidden="true"><span>♥</span><small>Here to help</small></div>
+        </div>
+      </div>
+    </section>
 
     <section class="section" id="find-donors">
       <div class="container">
@@ -183,7 +216,7 @@
   <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <div class="modal"><button class="modal-close" data-close="authModal" aria-label="Close">×</button><div class="modal-kicker">WELCOME TO LIFELINE</div><h2 id="authTitle">Your account, your impact.</h2><p class="modal-intro">Create a personal profile, then choose whether to register as a donor.</p>
       <div class="tab-switch"><button class="active" data-auth-mode="signup">Create account</button><button data-auth-mode="login">Log in</button></div>
-      <form id="authForm"><div id="authNameWrap"><label>Full name<input id="authName" autocomplete="name" placeholder="Your full name" required></label></div><label><span id="authIdentifierLabel">Email address</span><input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" required></label><label>Password<input id="authPassword" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters" required></label><p class="form-hint" id="authIdentifierHint">Use an email address you can access. Never share your password.</p><button class="btn btn-primary btn-full" id="authSubmit" type="submit">Create my account</button><div id="authMessage" class="form-message" aria-live="polite"></div></form>
+      <form id="authForm"><label id="intentWrap">What would you like to do?<select id="authIntent"><option value="dashboard">Explore my dashboard</option><option value="donor">Become a donor</option><option value="request">Request blood</option><option value="both">Donate and request blood</option></select></label><div id="authNameWrap"><label>Full name<input id="authName" autocomplete="name" placeholder="Your full name" required></label></div><label><span id="authIdentifierLabel">Email address</span><input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" required></label><label>Password<input id="authPassword" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters" required></label><p class="form-hint" id="authIdentifierHint">Use an email address you can access. Never share your password.</p><button class="btn btn-primary btn-full" id="authSubmit" type="submit">Create my account</button><div id="authMessage" class="form-message" aria-live="polite"></div></form>
       <div class="auth-actions"><button type="button" class="text-button" id="passwordResetButton">Forgot password?</button><button type="button" class="text-button hidden" id="resendConfirmationButton">Resend confirmation email</button></div>
       <div class="setup-note" id="backendNote">Supabase configuration is required before Lifeline can load accounts or community records.</div>
     </div>
@@ -239,6 +272,7 @@
     </form>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="assets/response/assistant.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

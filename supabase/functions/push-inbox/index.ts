@@ -4,6 +4,12 @@ import webpush from "npm:web-push@3.6.7";
 // Called only by the inbox INSERT webhook. Never send message bodies to devices.
 Deno.serve(async (request:Request)=>{
   const env=(name:string)=>Deno.env.get(name)||"";
+  // Only the public application server key is needed by browsers.
+  if(request.method==="GET"){
+    const configured=["VAPID_PUBLIC_KEY","VAPID_PRIVATE_KEY","VAPID_SUBJECT","PUSH_HOOK_SECRET"].every(k=>!!env(k));
+    return Response.json({publicKey:configured?env("VAPID_PUBLIC_KEY"):""},
+      {headers:{"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"}});
+  }
   const secret=env("PUSH_HOOK_SECRET");
   if(!secret||request.method!=="POST"||request.headers.get("x-lifeline-hook")!==secret)
     return new Response("Unauthorized",{status:401});
@@ -17,17 +23,17 @@ Deno.serve(async (request:Request)=>{
   if(error)return new Response("Device lookup failed",{status:500});
   const vapidDetails={subject:env("VAPID_SUBJECT"),publicKey:env("VAPID_PUBLIC_KEY"),privateKey:env("VAPID_PRIVATE_KEY")};
   let failed=0;
-  for(const device of data||[]){
+  await Promise.all((data||[]).map(async device=>{
     try{
       const dest=new URL(device.endpoint);
       if(dest.protocol!=="https:"||dest.port||dest.username||dest.password||
-        !/^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|(?:[\w-]+\.)*push\.apple\.com|(?:[\w-]+\.)*notify\.windows\.com)$/.test(dest.hostname))continue;
+        !/^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|(?:[\w-]+\.)*push\.apple\.com|(?:[\w-]+\.)*notify\.windows\.com)$/.test(dest.hostname))return;
       const push=webpush.generateRequestDetails({...device.subscription,endpoint:device.endpoint},"update",{vapidDetails,TTL:120});
       const result=await fetch(dest,{method:"POST",headers:push.headers,body:push.body,redirect:"error",signal:AbortSignal.timeout(7000)});
       if([404,410].includes(result.status))await admin.from("push_devices").delete().eq("endpoint",device.endpoint);
       else if(!result.ok)failed++;
       await result.body?.cancel();
     }catch{failed++;}
-  }
+  }));
   return Response.json({failed},{status:failed?502:200});
 });

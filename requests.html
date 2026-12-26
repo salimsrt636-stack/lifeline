@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
+  <script src="assets/response/qrcode.js"></script>
   <script src="assets/js/workflow.js"></script>
 
   <style>
@@ -148,6 +149,7 @@
   <link rel="apple-touch-icon" href="assets/response/icon-192.png">
   <link rel="stylesheet" href="assets/response/peer.css">
   <script src="assets/response/install.js"></script>
+<script defer src="assets/response/i18n.js"></script>
 </head>
 
 <body class="app-page requests-page">
@@ -181,7 +183,7 @@
         <h2>🚨 Emergency Blood Need</h2>
         <p>Need blood urgently? Publish a request with the blood group, hospital, and contact details.</p>
         <button class="primary-btn"
-          onclick="document.getElementById('requestForm').scrollIntoView({behavior:'smooth'})">
+          onclick="document.getElementById('requestFormSection').scrollIntoView({behavior:'smooth'})">
           + Post Emergency Request
         </button>
         <a class="browse-requests" href="#listTitle">Browse open requests</a>
@@ -190,7 +192,8 @@
 
     <section class="request-form" id="requestFormSection">
       <h2>Post a Blood Request</h2>
-      <form id="requestForm">
+      <div id="requestGate"><p>Sign in before entering request details.</p><a class="btn btn-primary" href="index.html?next=post#login">Log in</a> <a class="btn btn-outline" href="index.html?next=post#join">Create account</a></div>
+      <form id="requestForm" hidden>
         <label for="requestName">Patient / Requester Name</label>
         <input id="requestName" required maxlength="100"
           placeholder="Enter name">
@@ -323,8 +326,12 @@
     let myRequests = [];
     let editingRequestId = null;
     const requestForm = document.getElementById("requestForm");
+    function updateRequestGate(){
+      requestForm.hidden=!currentUser;
+      document.getElementById("requestGate").hidden=!!currentUser;
+    }
     const requestList = document.getElementById("requestList");
-    bindRequestSharing(requestList);
+    bindRequestSharing(requestList,id=>cachedRequests.find(r=>r.id===id && r.status==="Open"));
     const sharedId = new URLSearchParams(location.search).get("request");
     if (sharedId) {
       document.getElementById("listTitle").textContent = "Shared blood request";
@@ -467,6 +474,7 @@
             ${currentUser ? `<button class="secondary-btn" type="button" data-offer-help="${escapeHTML(r.id)}">I may be able to help</button>`
               : `<a class="secondary-btn" href="index.html?request=${encodeURIComponent(r.id)}#login">Sign in to offer help</a>`}
             <button class="secondary-btn" type="button" data-share-request="${escapeHTML(r.id)}">Share request</button>
+            <button class="secondary-btn" type="button" data-whatsapp="${escapeHTML(r.id)}">WhatsApp card</button>
             <button class="secondary-btn" type="button" data-report-kind="request" data-report-id="${escapeHTML(r.id)}">Report request</button>
           </article>`;
       }).join("");
@@ -493,7 +501,7 @@
     function renderMyRequests() {
       const container = document.getElementById("myRequestList");
       if (!currentUser) {
-        container.innerHTML = `<div class="facility-card"><p>Log in to Lifeline to view and manage your requests.</p><a class="secondary-btn" href="index.html#login">Log in</a></div>`;
+        container.innerHTML = `<div class="facility-card"><p>Log in to Lifeline to view and manage your requests.</p><a class="secondary-btn" href="index.html?next=manage#login">Log in</a></div>`;
         return;
       }
       if (!myRequests.length) {
@@ -522,6 +530,7 @@
       const {data: {session}, error: sessionError} = await supabaseClient.auth.getSession();
       if (sessionError) throw sessionError;
       currentUser = session?.user || null;
+      updateRequestGate();
       if (currentUser) {
         const {data: owned, error: ownError} = await supabaseClient.from("blood_requests")
           .select("id,user_id,blood_group,hospital,city,units,needed_by,emergency,details,status,reviewed_at,created_at,updated_at")
@@ -557,7 +566,7 @@
       listingsReady = true;
       if (!quiet) document.getElementById("accountMessage").innerHTML = currentUser
         ? "Signed in. New requests will be saved to your Lifeline account."
-        : 'To post or manage requests, <a href="index.html#join"><strong>sign in or create a Lifeline account</strong></a>.';
+        : 'To post or manage requests, <a href="index.html?next=post#join"><strong>sign in or create a Lifeline account</strong></a>.';
       renderRequests();
       renderMyRequests();
     }
@@ -650,6 +659,7 @@
     supabaseClient?.auth.onAuthStateChange((event, session) => {
       if (event !== "SIGNED_OUT" && (!currentUser || currentUser.id === session?.user?.id)) return;
       currentUser = null;
+      updateRequestGate();
       myRequests = [];
       resetRequestForm();
       requestMessage.textContent = "";
@@ -666,7 +676,7 @@
     requestForm.addEventListener("submit", async event => {
       event.preventDefault();
       if (!currentUser) {
-        requestMessage.innerHTML = 'Sign in or create an account on the <a href="index.html#join">Lifeline home page</a> before posting.';
+        requestMessage.innerHTML = 'Sign in or create an account on the <a href="index.html?next=post#join">Lifeline home page</a> before posting.';
         return;
       }
 

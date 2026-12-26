@@ -33,6 +33,9 @@ async function test() {
   const donorPermissions=fs.readFileSync("supabase/migrations/202612250001_donor_permissions.sql","utf8");
   await sql(donorPermissions);
   await sql(donorPermissions);
+  const availability=fs.readFileSync("supabase/migrations/202612270001_availability.sql","utf8");
+  await sql(availability);
+  await sql(availability);
   await sql(`insert into auth.users(id) values(${uid(1)}),(${uid(2)}),(${uid(3)});
     insert into blood_requests(id,user_id,blood_group,hospital,city) values(${uid(4)},${uid(1)},'A+','Test','Test');
     set role authenticated;`);
@@ -59,6 +62,11 @@ async function test() {
   await sql("insert into request_contacts(request_id,user_id,patient_name,phone,share_phone) values("+uid(4)+","+uid(1)+",'Private name','123456789',false)");
   await login(2);
   await sql("insert into donors(user_id,blood_group,city,latitude,longitude) values("+uid(2)+",'A+','Test',12,77)");
+  assert.equal((await rows("select availability_days from public_donors"))[0].availability_days,0);
+  await sql("update donors set available=false where user_id=auth.uid()");
+  assert.equal((await rows("select availability_days from public_donors"))[0].availability_days,null);
+  await sql("update donors set available=true where user_id=auth.uid()");
+  assert.equal((await rows("select availability_days from public_donors"))[0].availability_days,0);
   assert.equal((await rows("select * from match_signals()"))[0].fresh,true);
   assert.equal((await rows("select offer_help("+uid(4)+")"))[0].offer_help,true);
   assert.equal((await rows("select * from match_signals()"))[0].responded,null);

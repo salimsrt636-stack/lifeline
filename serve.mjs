@@ -3,8 +3,8 @@ import {readFile} from "node:fs/promises";
 
 const files = new Set([
   "manifest.webmanifest","offline.html","sw.js","assets/response/icon-192.png","assets/response/icon-512.png",
-  "assets/response/peers.js","assets/response/peer.css","assets/response/install.js","assets/response/voice.js",
-  "response.html","assets/response/pulse.svg","assets/response/heart.svg","assets/response/centre.css","assets/response/centre.js","assets/response/ui.js",
+  "assets/response/i18n.js","assets/response/peers.js","assets/response/peer.css","assets/response/install.js","assets/response/voice.js",
+  "response.html","assets/response/pulse.svg","assets/response/heart.svg","assets/response/centre.css","assets/response/centre.js","assets/response/assistant.js","assets/response/ui.js",
   "assets/response/leaflet.css","assets/response/leaflet.js","assets/response/qrcode.js","assets/response/leaflet-license.txt",
   "index.html", "requests.html", "dashboard.html", "moderation.html", "nearby.html",
   "smart-match.html", "styles.css", "app.js", "supabase-config.js", "assets/dashboard.css",

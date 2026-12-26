@@ -11,6 +11,89 @@
 			"isBackground": false,
 			"problemMatcher": [],
 			"group": "test"
+		},
+		{
+			"label": "Start Lifeline locally",
+			"type": "shell",
+			"command": "npm.cmd",
+			"args": [
+				"start"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Temporary Stage Pages guide",
+			"type": "shell",
+			"command": "git",
+			"args": [
+				"add",
+				"README.md"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Temporary Commit Pages guide",
+			"type": "shell",
+			"command": "git",
+			"args": [
+				"-c",
+				"user.name=salimsab",
+				"-c",
+				"user.email=salimsrt636@gmail.com",
+				"commit",
+				"-m",
+				"Document GitHub Pages recovery steps",
+				"-m",
+				"Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Temporary Push Pages guide",
+			"type": "shell",
+			"command": "git",
+			"args": [
+				"push",
+				"origin",
+				"main"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Temporary Trigger Pages deployment",
+			"type": "shell",
+			"command": "git",
+			"args": [
+				"-c",
+				"user.name=salimsab",
+				"-c",
+				"user.email=salimsrt636@gmail.com",
+				"commit",
+				"--allow-empty",
+				"-m",
+				"Retry GitHub Pages deployment",
+				"-m",
+				"Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Temporary Push Pages retry",
+			"type": "shell",
+			"command": "git",
+			"args": [
+				"push",
+				"origin",
+				"main"
+			],
+			"isBackground": false,
+			"problemMatcher": []
 		}
 	]
 }

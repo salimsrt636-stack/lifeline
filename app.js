@@ -63,6 +63,7 @@ function updateAvatarPreview(key, path = "") {
   );
 }
 function openDonorEditor() {
+  $("donorForm").dataset.requestAfterSave="false";
   const donor = currentUser && donors.find(item => item.user_id === currentUser.id);
   $("donorForm").reset();
   $("donorMessage").textContent = "";
@@ -125,11 +126,40 @@ $("backendNote").textContent = hasSupabaseConfig
 $("menuToggle").addEventListener("click",()=>$("mainNav").classList.toggle("open"));
 document.querySelectorAll("#mainNav a").forEach(a=>a.addEventListener("click",()=>$("mainNav").classList.remove("open")));
 ["navLogin"].forEach(id=>$(id).addEventListener("click",()=>setAuthMode("login")));
-["navSignup","heroDonate","ctaJoin"].forEach(id=>$(id).addEventListener("click",()=>currentUser?openDonorEditor():setAuthMode("signup")));
-$("heroRequest").addEventListener("click",()=>currentUser?openModal("requestModal"):setAuthMode("signup"));
-$("newRequestBtn").addEventListener("click",()=>currentUser?openModal("requestModal"):setAuthMode("signup"));
-document.querySelectorAll("[data-auth-mode]").forEach(b=>b.addEventListener("click",()=>setAuthMode(b.dataset.authMode)));
-function setAuthMode(mode) {
+$("navSignup").onclick=()=>setAuthMode("signup","dashboard");
+["heroDonate","ctaJoin"].forEach(id=>$(id).addEventListener("click",()=>currentUser?openDonorEditor():setAuthMode("signup","donor")));
+$("heroRequest").addEventListener("click",()=>currentUser?openModal("requestModal"):setAuthMode("signup","request"));
+$("newRequestBtn").addEventListener("click",()=>currentUser?openModal("requestModal"):setAuthMode("signup","request"));
+function answerHomeAssistant(question){
+  const result=window.LifelineAssistant?.answer(question);
+  if(!result)return;
+  const [reply,url,label]=result;
+  const answer=$("homeAssistantAnswer");
+  const heading=document.createElement("strong");
+  heading.textContent=question;
+  const description=document.createElement("p");
+  description.textContent=reply;
+  const link=document.createElement("a");
+  link.href=url;
+  link.textContent=label+" →";
+  answer.replaceChildren(heading,description,link);
+  answer.hidden=false;
+}
+$("homeAssistantForm").addEventListener("submit",event=>{
+  event.preventDefault();
+  const question=$("homeAssistantQuestion").value.trim();
+  if(!question)return;
+  answerHomeAssistant(question);
+  $("homeAssistantQuestion").value="";
+});
+document.querySelectorAll("[data-assistant-question]").forEach(button=>
+  button.addEventListener("click",()=>answerHomeAssistant(button.dataset.assistantQuestion))
+);
+document.querySelectorAll("[data-auth-mode]").forEach(b=>b.addEventListener("click",()=>setAuthMode(b.dataset.authMode,$("authIntent").value)));
+function setAuthMode(mode,intent="dashboard") {
+  $("authIntent").value=intent;
+  $("intentWrap").hidden=mode==="login"||!!new URLSearchParams(location.search).get("request")||!!new URLSearchParams(location.search).get("next");
+  $("authPassword").autocomplete=mode==="login"?"current-password":"new-password";
   authMode=mode;
   document.querySelectorAll("[data-auth-mode]").forEach(b=>b.classList.toggle("active",b.dataset.authMode===mode));
   $("authNameWrap").classList.toggle("hidden",mode==="login");
@@ -194,7 +224,7 @@ $("resendConfirmationButton").addEventListener("click",async()=>{
   if(!email.includes("@")){setMessage("authMessage","Confirmation email can only be resent to an email address. Phone accounts must be verified through Supabase phone authentication.");$("authEmail").focus();return;}
   $("resendConfirmationButton").disabled=true;
   try{
-    const {error}=await sb.auth.resend({type:"signup",email});
+    const {error}=await sb.auth.resend({type:"signup",email,options:{emailRedirectTo:confirmationTarget()}});
     if(error)throw error;
     setMessage("authMessage","If the account needs confirmation, a new email has been sent.",true);
   }catch(error){setMessage("authMessage",error.message||"Could not resend confirmation email.");}
@@ -302,7 +332,7 @@ $("authForm").addEventListener("submit",async e=>{
   try {
     if(!sb)throw new Error("Supabase is not configured. Add the project URL and publishable key before creating an account.");
     if(authMode==="signup"){
-      const {data,error}=await sb.auth.signUp({email,password,options:{data:{full_name:name}}});if(error)throw error;
+      const {data,error}=await sb.auth.signUp({email,password,options:{data:{full_name:name},emailRedirectTo:confirmationTarget()}});if(error)throw error;
       if(data.session){
         currentUser=data.user;
         await ensureProfile(name,email);
@@ -322,8 +352,12 @@ $("authForm").addEventListener("submit",async e=>{
       const {data,error}=await sb.auth.signInWithPassword(credentials);if(error)throw error;
       currentUser=data.user;await loadCurrentProfile();closeModal("authModal");showToast("Welcome back.");
     }
-    if(currentUser && returnAfterLogin())return;
-    updateNav();await loadData();
+    if(!currentUser)return;
+    $("authPassword").value="";
+    updateNav();
+    if(returnAfterLogin(true))return;
+    await loadData();
+    if(resumeIntent())return;
     if(currentUser&&location.hash==="#profile")await openProfile();
     else if(currentUser&&location.hash==="#request")openModal("requestModal");
   } catch(err){setMessage("authMessage",err.message||"Something went wrong.");}
@@ -331,7 +365,7 @@ $("authForm").addEventListener("submit",async e=>{
 });
 async function ensureProfile(name,email){
   const {error}=await sb.from("profiles").upsert({id:currentUser.id,full_name:name,email},{onConflict:"id"});
-  if(error)console.warn("Profile save:",error);
+  if(error)throw new Error(`Account created, but your profile could not be saved: ${error.message}`);
 }
 async function signOut() {
   try {
@@ -358,7 +392,7 @@ async function signOut() {
 async function loadData(){
   if(!sb)throw new Error("Supabase is not configured. Add the project URL and publishable key to supabase-config.js.");
   let [d,r]=await Promise.all([
-    sb.from("public_donors").select("id,display_name,avatar_path,avatar_key,blood_group,city,phone,share_phone,available,note,latitude,longitude,reviewed,created_at").order("created_at",{ascending:false}),
+    sb.from("public_donors").select("*").order("created_at",{ascending:false}),
     sb.from("open_blood_requests").select("id,patient_name,blood_group,hospital,city,units,needed_by,emergency,details,status,reviewed,created_at").order("created_at",{ascending:false})
   ]);
   if(d.error&&d.error.message&&d.error.message.includes("avatar_path")){
@@ -380,7 +414,7 @@ async function loadData(){
     if(ownDonorError)throw new Error(`Could not load your donor profile: ${ownDonorError.message}`);
     if(ownDonor){
       const index=donors.findIndex(donor=>donor.id===ownDonor.id);
-      const own={...ownDonor,reviewed:Boolean(ownDonor.reviewed_at),full_name:ownDonor.display_name||"Lifeline donor"};
+      const own={availability_days:donors[index]?.availability_days,...ownDonor,reviewed:Boolean(ownDonor.reviewed_at),full_name:ownDonor.display_name||"Lifeline donor"};
       if(index>=0)donors[index]=own;else donors.unshift(own);
     }
   }
@@ -392,7 +426,7 @@ function renderDonors(){
   let list=donors.filter(d=>(!blood||d.blood_group===blood)&&(!avail||String(d.available)===avail)&&(!q||`${d.full_name} ${d.city}`.toLowerCase().includes(q)));
   if(userCoords)list=list.map(d=>({...d,_distance:distanceKm(userCoords.lat,userCoords.lon,d.latitude==null||d.latitude===""?NaN:Number(d.latitude),d.longitude==null||d.longitude===""?NaN:Number(d.longitude))})).sort((a,b)=>a._distance-b._distance);
   $("donorCount").textContent=`${list.length} donor profile${list.length===1?"":"s"} found`;
-  $("donorGrid").innerHTML=list.length?list.map(d=>`<article class="donor-card"><div class="donor-top">${avatarMarkup(d)}<div><h3 class="donor-name">${escapeHtml(d.full_name||"Lifeline donor")}</h3><div class="donor-location">⌖ ${escapeHtml(d.city||"Location not added")}${Number.isFinite(d._distance)?` · about ${Math.round(d._distance)} km away`:""}</div></div><div class="blood-badge">${escapeHtml(d.blood_group)}</div></div>${d.reviewed?'<span class="reviewed-badge">✓ Details reviewed</span>':""}<div class="donor-status ${d.available?"":"offline"}"><span>●</span>${d.available?"Available to donate":"Not available right now"}</div><p class="donor-note">${escapeHtml(d.note||"A community member willing to connect.")}</p><div class="donor-card-actions"><button class="btn btn-outline" data-donor-profile="${escapeHtml(d.id)}">View profile</button>${d.share_phone&&d.phone?`<a class="btn btn-primary" href="tel:${escapeHtml(d.phone)}">Contact donor</a>`:`<button class="btn btn-primary" data-contact="${escapeHtml(d.id)}">Invite donor</button>`}<button class="btn btn-outline btn-small" data-report-kind="donor" data-report-id="${escapeHtml(d.id)}">Report</button></div></article>`).join(""):`<div class="empty-state">${donors.length?"No donor profiles match these filters.":"No donor profiles are listed yet."}<div class="empty-actions"><button type="button" class="btn btn-outline btn-small"></button><a href="requests.html#requestFormSection">Post a request</a></div></div>`;
+  $("donorGrid").innerHTML=list.length?list.map(d=>`<article class="donor-card"><div class="donor-top">${avatarMarkup(d)}<div><h3 class="donor-name">${escapeHtml(d.full_name||"Lifeline donor")}</h3><div class="donor-location">⌖ ${escapeHtml(d.city||"Location not added")}${Number.isFinite(d._distance)?` · about ${Math.round(d._distance)} km away`:""}</div></div><div class="blood-badge">${escapeHtml(d.blood_group)}</div></div>${d.reviewed?'<span class="reviewed-badge">✓ Details reviewed</span>':""}<div class="donor-status ${d.available?"":"offline"}"><span>●</span>${d.available?(window.LifelineUI?.availability?.(d.availability_days)||"Available to donate"):"Not available right now"}</div><p class="donor-note">${escapeHtml(d.note||"A community member willing to connect.")}</p><div class="donor-card-actions"><button class="btn btn-outline" data-donor-profile="${escapeHtml(d.id)}">View profile</button>${d.share_phone&&d.phone?`<a class="btn btn-primary" href="tel:${escapeHtml(d.phone)}">Contact donor</a>`:`<button class="btn btn-primary" data-contact="${escapeHtml(d.id)}">Invite donor</button>`}<button class="btn btn-outline btn-small" data-report-kind="donor" data-report-id="${escapeHtml(d.id)}">Report</button></div></article>`).join(""):`<div class="empty-state">${donors.length?"No donor profiles match these filters.":"No donor profiles are listed yet."}<div class="empty-actions"><button type="button" class="btn btn-outline btn-small"></button><a href="requests.html#requestFormSection">Post a request</a></div></div>`;
   if(!list.length){
     const action=$("donorGrid").querySelector("button");
     action.textContent=donors.length?"Clear filters":"Register as a donor";
@@ -440,11 +474,11 @@ function renderDonorMap(list){
   status.textContent=`${locations.size} approximate area${locations.size===1?"":"s"} shown. Pins are grouped and rounded to about 1 km; names, blood groups, and contact details are not shown. This preview stays in your browser.`;
 }
 function isUrgentRequest(request){const neededBy=requestNeededBy(request);return Boolean(request.emergency)||(neededBy&&new Date(neededBy).getTime()-Date.now()<=7200000);}
-bindRequestSharing($("requestGrid"));
+bindRequestSharing($("requestGrid"),id=>requests.find(r=>r.id===id));
 function renderRequests(){
   const activeRequests=requests.filter(r=>!requestNeededBy(r)||new Date(requestNeededBy(r)).getTime()>Date.now());
   $("statRequests").textContent=activeRequests.length;
-  $("requestGrid").innerHTML=activeRequests.length?activeRequests.map(r=>`<article class="request-card ${isUrgentRequest(r)?"emergency":""}"><div class="request-card-head"><span class="urgent-tag">${isUrgentRequest(r)?"🚨 EMERGENCY REQUEST":"OPEN REQUEST"}</span><span class="request-blood">${escapeHtml(r.blood_group)}</span></div><h3>${escapeHtml(r.patient_name||"Blood request")}</h3>${r.reviewed?'<span class="reviewed-badge">✓ Details reviewed</span>':""}<div class="request-place">⌖ ${escapeHtml(r.hospital||r.location||"Location not specified")}, ${escapeHtml(r.city||"")}</div><div class="request-meta"><span>🩸 ${Number(r.units)||1} unit(s) needed</span><span>◷ ${escapeHtml(neededByText(requestNeededBy(r)))}</span></div><button class="btn btn-outline" data-request="${escapeHtml(r.id)}">I may be able to help →</button><button class="btn btn-outline btn-small" data-share-request="${escapeHtml(r.id)}">Share request</button><button class="btn btn-outline btn-small" data-report-kind="request" data-report-id="${escapeHtml(r.id)}">Report request</button></article>`).join(""):`<div class="empty-state">There are no open requests right now.<div class="empty-actions"><a class="btn btn-primary btn-small" href="requests.html#requestFormSection">Post a blood request</a></div></div>`;
+  $("requestGrid").innerHTML=activeRequests.length?activeRequests.map(r=>`<article class="request-card ${isUrgentRequest(r)?"emergency":""}"><div class="request-card-head"><span class="urgent-tag">${isUrgentRequest(r)?"🚨 EMERGENCY REQUEST":"OPEN REQUEST"}</span><span class="request-blood">${escapeHtml(r.blood_group)}</span></div><h3>${escapeHtml(r.patient_name||"Blood request")}</h3>${r.reviewed?'<span class="reviewed-badge">✓ Details reviewed</span>':""}<div class="request-place">⌖ ${escapeHtml(r.hospital||r.location||"Location not specified")}, ${escapeHtml(r.city||"")}</div><div class="request-meta"><span>🩸 ${Number(r.units)||1} unit(s) needed</span><span>◷ ${escapeHtml(neededByText(requestNeededBy(r)))}</span></div><button class="btn btn-outline" data-request="${escapeHtml(r.id)}">I may be able to help →</button><button class="btn btn-outline btn-small" data-share-request="${escapeHtml(r.id)}">Share request</button><button type="button" class="btn btn-outline btn-small" data-whatsapp="${escapeHtml(r.id)}">WhatsApp card</button><button class="btn btn-outline btn-small" data-report-kind="request" data-report-id="${escapeHtml(r.id)}">Report request</button></article>`).join(""):`<div class="empty-state">There are no open requests right now.<div class="empty-actions"><a class="btn btn-primary btn-small" href="requests.html#requestFormSection">Post a blood request</a></div></div>`;
   document.querySelectorAll("[data-request]").forEach(b=>b.addEventListener("click",()=>respondRequest(b.dataset.request)));
   document.querySelectorAll("[data-report-kind]").forEach(b=>b.addEventListener("click",()=>openReport(b.dataset.reportKind,b.dataset.reportId)));
 }
@@ -560,7 +594,7 @@ $("donorForm").addEventListener("submit",async e=>{
     setMessage("donorMessage",oldPhotoCleanupFailed?"Donor profile saved, but the previous photo could not be removed from storage.":"Donor profile saved.",true);
     selectedAvatarFile = null;
     releaseAvatarPreview();
-    await loadData();showToast("Your donor profile is saved.");setTimeout(()=>closeModal("donorModal"),650);
+    await loadData();showToast("Your donor profile is saved.");setTimeout(()=>{closeModal("donorModal");if(currentUser&&$("donorForm").dataset.requestAfterSave==="true")openModal("requestModal");},650);
   }catch(err){
     if(uploadedAvatarPath && !profileSaved){
       const {error:cleanupError} = await sb.storage.from("donor-avatars").remove([uploadedAvatarPath]);
@@ -809,13 +843,37 @@ async function renderProfile(){
     }));
   }
 }
-function returnAfterLogin(){
-  if(location.hash!=="#login")return false;
+function confirmationTarget(){
+  const url=new URL(config.recoveryUrl || "./",location.href);
+  const params=new URLSearchParams(location.search);
+  const request=params.get("request");
+  const next=params.get("next")||$("authIntent").value;
+  if(request && /^[0-9a-f-]{36}$/i.test(request))url.searchParams.set("request",request);
+  else if(["dashboard","request","donor","both","post","manage","sos","map","journey"].includes(next))url.searchParams.set("next",next);
+  return url.href;
+}
+function resumeIntent(){
+  const next=new URLSearchParams(location.search).get("next")||$("authIntent").value;
+  if(!currentUser||!["donor","request","both"].includes(next))return false;
+  $("authIntent").value="dashboard";
+  history.replaceState(null,"",location.pathname);
+  if(next==="request")openModal("requestModal");
+  else {
+    openDonorEditor();
+    $("donorForm").dataset.requestAfterSave=String(next==="both");
+  }
+  return true;
+}
+function returnAfterLogin(submitted=false){
+  if(recoveryUserId)return false;
+  if(!submitted && !["#login","#join",""].includes(location.hash))return false;
   const params=new URLSearchParams(location.search);
   const id=params.get("request");
   if(id && /^[0-9a-f-]{36}$/i.test(id))location.replace(requestLink(id));
   else if(["sos","map","journey"].includes(params.get("next")))location.replace("response.html#"+params.get("next"));
   else if(params.get("next")==="dashboard")location.replace("dashboard.html");
+  else if(params.get("next")==="post")location.replace("requests.html#requestFormSection");
+  else if(params.get("next")==="manage")location.replace("requests.html#my-requests");
   else return false;
   return true;
 }
@@ -825,6 +883,7 @@ async function init(){
   if(currentUser && returnAfterLogin())return;
   refreshWhileVisible(loadData);
   await loadData();
+  if(recoveryUserId||resumeIntent())return;
   const sharedDonor=new URLSearchParams(location.search).get("donor");
   if(sharedDonor){
     if(donors.some(d=>d.id===sharedDonor))showDonorProfile(sharedDonor);
@@ -835,9 +894,9 @@ async function init(){
   }
   else if(location.hash==="#request"){
     if(currentUser)openModal("requestModal");
-    else setAuthMode("signup");
-  }else if(location.hash==="#login")setAuthMode("login");
-  else if(location.hash==="#join")setAuthMode("signup");
+    else setAuthMode("signup","request");
+  }else if(location.hash==="#login"&&!currentUser)setAuthMode("login");
+  else if(location.hash==="#join"&&!currentUser)setAuthMode("signup");
 
 }
 init().catch(error=>{

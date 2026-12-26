@@ -112,6 +112,59 @@ test("unavailable shared links never substitute another request",async t=>{
   assert.equal(get("[data-share-request]"),null);
 });
 
+test("signup reports a failed profile save instead of implying it succeeded",async t=>{
+  const dom=new JSDOM(await readFile("index.html","utf8"),{
+    runScripts:"outside-only",url:"https://example.org/"
+  });
+  const {window}=dom;
+  t.after(()=>window.close());
+  const user={id:"new-user",email:"new@example.org",user_metadata:{full_name:"New User"}};
+  const client={
+    auth:{
+      onAuthStateChange(){},
+      getSession:()=>new Promise(()=>{}),
+      async signUp(){return {data:{user,session:{user}},error:null};}
+    },
+    from(){return {upsert:async()=>({error:new Error("profile write denied")})};}
+  };
+  window.supabase={createClient:()=>client};
+  window.LIFELINE_SUPABASE_CONFIG={url:"https://example.org",anonKey:"public-key"};
+  window.eval(workflow);
+  window.eval(await readFile("app.js","utf8"));
+  const get=id=>window.document.getElementById(id);
+  get("authName").value="New User";
+  get("authEmail").value="new@example.org";
+  get("authPassword").value="strong-password";
+  get("authForm").dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
+  await tick();
+  assert.match(get("authMessage").textContent,/Account created, but your profile could not be saved: profile write denied/);
+  assert.doesNotMatch(get("authMessage").textContent,/Account created and you are now logged in/);
+});
+
+test("homepage assistant returns a safe internal link and keeps answers local",async t=>{
+  const dom=new JSDOM(await readFile("index.html","utf8"),{
+    runScripts:"outside-only",url:"https://example.org/"
+  });
+  const {window}=dom;
+  t.after(()=>window.close());
+  window.LIFELINE_SUPABASE_CONFIG={url:"https://example.org",anonKey:"test-key"};
+  window.supabase={createClient:()=>({
+    auth:{onAuthStateChange(){},getSession:()=>new Promise(()=>{})},
+    from(){return {select(){return this;},order:async()=>({data:[]})};}
+  })};
+  window.eval(await readFile("assets/response/assistant.js","utf8"));
+  window.eval(workflow);
+  window.eval(await readFile("app.js","utf8"));
+  const get=id=>window.document.getElementById(id);
+  get("homeAssistantQuestion").value="Find O+ donors near me";
+  get("homeAssistantForm").dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
+  const result=get("homeAssistantAnswer");
+  assert.equal(result.hidden,false);
+  assert.match(result.textContent,/recipient group \(O\+\)/);
+  assert.equal(result.querySelector("a").getAttribute("href"),"smart-match.html?group=O%2B");
+  assert.equal(window.document.querySelectorAll("#homeAssistantAnswer script").length,0);
+});
+
 test("cancelling an edit clears private fields and duplicate submits save once even if email fails",async t=>{
   const {w,get,calls} = await openPage(t,"?edit="+id,true);
   assert.equal(get("#requestName").value,"Private");

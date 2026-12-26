@@ -117,3 +117,28 @@
 .donation-guide-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px}
 @media(max-width:900px){.donation-guide-grid{grid-template-columns:1fr 1fr}.donation-guide-card:last-child{grid-column:1/-1}}
 @media(max-width:650px){.donation-guide-grid{grid-template-columns:1fr}.donation-guide-card:last-child{grid-column:auto}.donation-guide-card{padding:20px}}
+
+.hero-visual{margin:0;min-width:0}
+.hero-photo{display:block}
+.photo-credit{position:absolute;z-index:3;right:9%;bottom:10px;padding:7px 10px;border-radius:20px;background:#1d232dba;color:#fff;font-size:9px}
+.assistant-section{padding:34px 0}
+.home-assistant{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(180px,.5fr);align-items:center;gap:28px;padding:clamp(22px,4vw,38px);border:1px solid #f1d8dd;border-radius:24px;background:linear-gradient(115deg,#fff1f3,#fff 72%);box-shadow:0 12px 35px #b91c320c}
+.home-assistant h2{margin:0 0 8px;font:800 clamp(24px,3vw,34px)/1.2 Manrope,sans-serif;letter-spacing:-1.3px}
+.home-assistant-content>p{max-width:620px;margin:0;color:var(--muted);font-size:13px;line-height:1.65}
+.assistant-prompts{display:flex;flex-wrap:wrap;gap:8px;margin-top:17px}
+.assistant-prompts button{padding:8px 11px;border:1px solid #efd0d5;border-radius:20px;background:#fff;color:#8f1b30;font-size:11px;font-weight:700}
+.assistant-prompts button:hover{border-color:var(--red);background:#fff8f9}
+.home-assistant-form{display:flex;gap:9px;margin-top:13px}
+.home-assistant-form input{min-width:0;flex:1;padding:12px 14px;border:1px solid #e6d7da;border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:12px}
+.home-assistant-form input:focus{outline:3px solid #b91c3218;border-color:#d45a6a}
+.assistant-visual{width:min(190px,100%);aspect-ratio:1;justify-self:center;display:grid;place-content:center;gap:6px;border:1px solid #f1cdd3;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0 12%,#ffe4e9 13% 48%,#f9d1d8 100%);color:var(--red);text-align:center;box-shadow:0 14px 34px #b91c3216}
+.assistant-visual span{font-size:68px;line-height:1}
+.assistant-visual small{color:#8f1b30;font-size:11px;font-weight:800;letter-spacing:.7px}
+.home-assistant-answer{margin-top:14px;padding:14px 16px;border:1px solid #f0d7dc;border-radius:12px;background:#fff;font-size:12px;line-height:1.6}
+.home-assistant-answer strong{display:block;margin-bottom:3px;color:#8f1b30}
+.home-assistant-answer p{margin:0 0 5px;color:var(--muted)}
+.home-assistant-answer a{color:var(--red);font-weight:800;text-decoration:underline;text-underline-offset:2px}
+.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+[data-theme=dark] .home-assistant,[data-theme=dark] .home-assistant-answer{background:var(--paper);border-color:var(--line)}
+[data-theme=dark] .assistant-prompts button,[data-theme=dark] .home-assistant-form input{background:var(--soft);color:var(--ink);border-color:var(--line)}
+@media(max-width:650px){.assistant-section{padding:24px 0}.home-assistant{grid-template-columns:1fr;gap:18px}.assistant-visual{display:none}.home-assistant-form button{white-space:nowrap}}

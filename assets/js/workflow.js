@@ -71,8 +71,15 @@ function requestLink(id) {
   return url.href;
 }
 
-function bindRequestSharing(container) {
+function bindRequestSharing(container, lookup) {
   container.addEventListener("click", async event => {
+    const card = event.target.closest("[data-whatsapp]");
+    if(card){
+      const data=requestCardData(lookup?.(card.dataset.whatsapp));
+      if(data)showRequestCard(data);
+      else {card.disabled=true;card.textContent="Request unavailable";}
+      return;
+    }
     const button = event.target.closest("[data-share-request]");
     if (!button) return;
     const url = requestLink(button.dataset.shareRequest);
@@ -88,4 +95,86 @@ function bindRequestSharing(container) {
       if (error.name !== "AbortError") window.prompt("Copy this request link",url);
     }
   });
+}
+
+// Only fields from the public listing are included. Never share private contact fields.
+function requestCardData(request) {
+  if (!request) return null;
+  if (request.status && String(request.status).toLowerCase() !== "open") return null;
+  const createdAt = Date.parse(request.created_at || request.createdAt);
+  const deadlineValue = request.needed_by || request.neededBy ||
+    (Number.isFinite(createdAt) ? new Date(createdAt + 24 * 3600000).toISOString() : null);
+  const deadline = Date.parse(deadlineValue);
+  if (!Number.isFinite(deadline) || deadline <= Date.now()) return null;
+  const group = request.blood_group || request.blood;
+  const units = Number(request.units);
+  if (!/^(A|B|AB|O)[+-]$/.test(group) || !Number.isInteger(units) || units < 1) return null;
+  const city = String(request.city || "").replace(/[\d@:/\r\n]/g, " ").trim().slice(0,55);
+  const url = new URL("requests.html", window.LIFELINE_SUPABASE_CONFIG?.recoveryUrl || location.href);
+  url.searchParams.set("request", request.id);
+  const urgent = request.emergency || deadline - Date.now() <= 7200000;
+  const title = urgent ? "Urgent blood request" : "Blood request";
+  const when = new Date(deadline).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"})+" ("+Intl.DateTimeFormat().resolvedOptions().timeZone+")";
+  const details = units+" unit"+(units===1?"":"s")+(city?" · "+city:"");
+  const text = ["Lifeline · "+title, group+" · "+details,"Needed by "+when,"Check status and offer help:",url.href].join("\n");
+  return {group,title,details,when,text,url:url.href,deadline};
+}
+
+function showRequestCard(data) {
+  const dialog=document.createElement("dialog");
+  dialog.className="report-dialog share-dialog";
+  dialog.setAttribute("aria-label","Share blood request");
+  dialog.innerHTML=`<form method="dialog"><button class="btn btn-outline btn-small">Close</button></form>
+    <h2>Share request</h2>
+    <canvas width="960" height="680" aria-label="Blood request card"></canvas>
+    <p class="form-hint">WhatsApp opens with a message and link. To send the image, share or download the card. Check the link for current status.</p>
+    <div class="share-actions"><a class="btn btn-primary" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+    <a class="btn btn-outline" download="lifeline-request.png">Download card</a>
+    <button class="btn btn-outline" type="button" hidden>Share image</button></div>
+    <p role="status"></p>`;
+  document.body.append(dialog);
+  dialog.onclose=()=>dialog.remove();
+  const canvas=dialog.querySelector("canvas");
+  canvas.setAttribute("aria-label",data.text);
+  const ctx=canvas.getContext("2d");
+  ctx.fillStyle="#fff5f6";ctx.fillRect(0,0,960,680);
+  ctx.fillStyle="#a81734";ctx.fillRect(0,0,960,128);
+  function line(text,x,y,size,width,color="#202632"){
+    ctx.fillStyle=color;ctx.font="bold "+size+"px sans-serif";ctx.fillText(text,x,y,width);
+  }
+  line("♥  Lifeline",44,84,57,355,"white");
+  line(data.title,430,80,40,490,"white");
+  line(data.group,44,324,174,470,"#b91c32");
+  line(data.details,46,408,44,525);
+  line("Needed by",46,485,30,520,"#596174");
+  line(data.when,46,536,32,538);
+  if(window.qrcode){
+    const code=window.qrcode(0,"M");code.addData(data.url);code.make();
+    const count=code.getModuleCount(),size=Math.floor(340/(count+8));
+    const origin=770-Math.floor(count*size/2);
+    ctx.fillStyle="white";ctx.fillRect(596,168,348,348);
+    ctx.fillStyle="#111";
+    for(let r=0;r<count;r++)for(let c=0;c<count;c++)if(code.isDark(r,c))ctx.fillRect(origin+c*size,342-Math.floor(count*size/2)+r*size,size,size);
+    line("Scan for live status",626,552,30,298);
+  }
+  line("Check availability before travelling. Share only while open.",46,636,29,870,"#75122a");
+  const [whatsapp,download]=dialog.querySelectorAll(".share-actions a");
+  whatsapp.href="https://wa.me/?text="+encodeURIComponent(data.text);
+  download.href=canvas.toDataURL("image/png");
+  const send=dialog.querySelector(".share-actions button");
+  const note=dialog.querySelector('[role="status"]');
+  dialog.querySelector(".share-actions").addEventListener("click",e=>{
+    if(Date.now()>=data.deadline){e.preventDefault();e.stopPropagation();note.textContent="This request has expired.";}
+  },true);
+  if(navigator.canShare && navigator.share && canvas.toBlob)canvas.toBlob(blob=>{
+    if(!blob)return;
+    const files=[new File([blob],"lifeline-request.png",{type:"image/png"})];
+    if(!navigator.canShare({files}))return;
+    send.hidden=false;
+    send.onclick=async()=>{
+      try{await navigator.share({files,text:data.text});}
+      catch(e){if(e.name!=="AbortError")note.textContent="Download the card to share it manually.";}
+    };
+  });
+  dialog.showModal();
 }

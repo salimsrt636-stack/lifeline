@@ -46,10 +46,13 @@
       if(donor&&confirm("Create a QR link to your public donor card, including any phone number you've chosen to display?"))
         window.LifelineUI.showCode(donor.id);
     };
+    const stamp=donor?.availability_confirmed_at;
+    const lastCheck=stamp ? new Date(stamp).toLocaleString() : "";
     $("availability").classList.toggle("is-available",!!donor?.available);
     $("availability").innerHTML = donor
       ? `<div><strong>${esc(donor.blood_group)} · ${donor.available ? "Available" : "Availability paused"}</strong>
         <p class="form-hint">Pausing stops matching alerts. Your listing remains visible unless hidden by a moderator.</p></div>
+        ${donor.available ? '<div class="availability-check"><span>'+(lastCheck?"Last confirmed: "+esc(lastCheck):"Please reconfirm your availability.")+'</span>'+button("confirm-available",donor.id,"Confirm availability")+'</div>' : ""}
         ${button(donor.available ? "pause" : "resume",donor.id,donor.available ? "Pause availability" : "Resume availability")}`
       : '<a class="btn btn-primary btn-small" href="index.html#profile">Register as a donor from your profile</a>';
 
@@ -101,6 +104,11 @@
     snapshot = key;
   }
 
+  async function donorStatus(){
+    const read=fields=>db.from("donors").select(fields).eq("user_id",user.id).maybeSingle();
+    const result=await read("id,available,blood_group,availability_confirmed_at");
+    return result.error?.message?.includes("availability_confirmed_at") ? read("id,available,blood_group") : result;
+  }
   async function refresh() {
     if (!user || busy || document.hidden) return;
     const seq = ++version;
@@ -108,7 +116,7 @@
     try {
       const mine = table => db.from(table).select("*").eq("user_id",user.id);
       const results = await Promise.all([
-        db.from("donors").select("id,available,blood_group").eq("user_id",user.id).maybeSingle(),
+        donorStatus(),
         db.from("blood_requests").select("id,blood_group,hospital,city,status,units,needed_by,created_at").eq("user_id",user.id).order("created_at",{ascending:false}),
         db.rpc("my_offers"),
         mine("donation_log").order("donated_on",{ascending:false}),
@@ -173,6 +181,18 @@
     if (!target) return;
     const {action,id} = target.dataset;
     const own = table => db.from(table);
+    if (action === "confirm-available"){
+      save(async()=>{
+        const result=await own("donors").update({available:true}).eq("id",id).eq("user_id",user.id).eq("available",true).select("id").single();
+        if(!result.error){
+          const confirmed=await donorStatus();
+          if(!confirmed.data?.availability_confirmed_at){
+            return {error:{message:"Availability remains on. Confirmation times need the database update."}};
+          }
+        }
+        return result;
+      },"Availability confirmed.");
+    }
     if (action === "pause" || action === "resume")
       save(() => own("donors").update({available:action==="resume"}).eq("id",id).eq("user_id",user.id).select("id").single(),"Availability updated.");
     if (action === "accepted") {

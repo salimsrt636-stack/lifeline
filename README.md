@@ -2,8 +2,10 @@
 
 A responsive HTML/CSS/JavaScript blood donor community project. It includes:
 - Email/password sign-up and email-or-verified-mobile/password login (Supabase cloud mode).
+- English, Kannada, Hindi, Telugu and Urdu interface translations, with the selected language remembered on the device.
 - Two separate profile areas: private **Personal Profile** and optional **Blood Donor Profile**.
 - Donor listings with blood group, area, availability and opt-in contact sharing.
+- Donors can reconfirm their availability from the dashboard; public listings show how recently availability was confirmed.
 - Donor and requester mobile numbers are collected separately from login credentials. They remain private unless the person explicitly consents to share them.
 - Donor profiles can use one of six illustrated avatars or upload a photo. Uploaded images are resized and stored in the public Supabase `donor-avatars` bucket; they are visible to anyone viewing donor listings.
 - Blood requests with blood group, hospital/location, units and a required urgency deadline from 1 to 24 hours.
@@ -15,6 +17,7 @@ A responsive HTML/CSS/JavaScript blood donor community project. It includes:
 - Requester names and phone numbers are held in the owner-only `request_contacts` table and are not exposed by the public listing or the base table's client column grants. A requester's phone is emailed only to opted-in matching recipients when the requester consents, and is shown to an offer's donor only after the requester accepts that offer.
 - Request forms validate phone numbers and provide explicit consent before sharing contact details.
 - Matching donor alerts and offer-to-help notifications use authenticated Supabase Edge Functions. Donor alerts go only to available donors who opted in.
+- In-app inbox updates use Supabase Realtime; opted-in Web Push can alert on supported devices while Lifeline is closed.
 - Signed-in users can report a donor profile or blood request; reports are private to the reporter. Authorized moderators can review and action reports in `moderation.html`; users cannot set the review badge themselves.
 - Donors may opt in to location access; exact coordinates remain private and public donor cards expose only coordinates rounded to about 1 km.
 - The home page includes a locally rendered area preview using grouped, approximate donor-area pins. Names, blood groups and contact details are not placed on the map, and donor coordinates are not sent to a map-tile provider.
@@ -22,7 +25,8 @@ A responsive HTML/CSS/JavaScript blood donor community project. It includes:
 - An index-page Contact us section provides the Lifeline phone numbers and email address.
 - Automatic activity/history records for donor registration, requests and contact/response actions.
 - Location permission button and distance sorting for records with latitude/longitude.
-- Responsive layout, healthcare photos, donor/request filters, live community-listing counts and accessible reduced-motion styling.
+- Public blood requests include a WhatsApp-ready request card with a QR link to live request status, plus image download/share actions.
+- Responsive layout for phones and laptops, healthcare photos, donor/request filters, live community-listing counts and accessible reduced-motion styling.
 
 ## Donor and recipient setup
 
@@ -35,6 +39,7 @@ For a fresh project apply the following scripts in order. On an existing install
 3. `supabase/response.sql`
 4. `supabase/migrations/202612240001_peer.sql`
 5. `supabase/migrations/202612250001_donor_permissions.sql`
+6. `supabase/migrations/202612270001_availability.sql`
 
 Enable pg_cron before steps 3 and 4 for unattended SOS expansion and expiry cleanup. Without it the recipient dashboard retries alerts when open, and expired positions and messages are filtered at read time. Confirm that the scheduled job `lifeline-peer-minute` runs and the Supabase Realtime publication includes `public.inbox`. Redeploy both email functions after applying the migration. Realtime uses inbox events to refresh private conversations with polling as a fallback.
 
@@ -42,7 +47,7 @@ Donors opt into in-app SOS separately from email. Alerts start with up to five s
 
 For installation, use HTTPS or localhost and select Install Lifeline in settings. The offline page never queues requests. Voice SOS uses browser recognition when available. Check the extracted values manually before publishing.
 
-Optional device alerts require an existing Web Push VAPID key pair. Put only its public key in the browser configuration as `pushPublicKey`. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` and a random `PUSH_HOOK_SECRET` as Supabase function secrets. Deploy `push-inbox` with the included function configuration. Add a database webhook on INSERT into `public.inbox` that posts to this function with the matching private `x-lifeline-hook` header. Test on a consenting device. The push text is generic.
+Follow [backend activation](BACKEND-SETUP.md) to set up Web Push. Without that setup, supported devices can opt into alerts while the app is open.
 
 ## Response centre
 
@@ -192,7 +197,7 @@ Run the local checks with `npm test`. This includes browser simulations using js
 - Expired requests are filtered from the public view; owners must renew an expired request before it appears again.
 - Reports are stored privately and require a human moderator to review them in `moderation.html`. Moderator access is controlled by a trusted Supabase app-metadata role claim.
 - The **Details reviewed** badge is set only through a moderator-controlled database update and is not a medical or donation verification.
-- Email delivery is not guaranteed and requires deployed functions and Resend configuration. Lifeline does not send SMS or push alerts.
+- Email delivery is not guaranteed and requires deployed functions and Resend configuration. Lifeline does not send SMS. See [backend activation](BACKEND-SETUP.md) for optional Web Push and confirmation dates.
 - Lifeline is not an emergency service. For urgent or life-threatening cases, contact local emergency services and the hospital/blood bank directly.
 - Donation history means actions recorded in Lifeline; it does not verify a completed donation or determine medical eligibility. Users should confirm donor eligibility and all urgent requirements with a qualified blood bank/hospital.
 - Do not store patient IDs, medical reports, or unnecessary sensitive medical information in requests.
