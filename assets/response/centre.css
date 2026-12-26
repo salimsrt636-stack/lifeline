@@ -432,3 +432,15 @@ html{scroll-padding-top:100px}
   .app-page .section-heading .eyebrow,#home .eyebrow{justify-content:flex-start}
   .dashboard-page .dash-hero,.app-page .section-heading,.app-page .smart-match-hero,.app-page .requests-hero,.app-page .centre-hero{border-radius:18px}
 }
+
+.nearby-page #placeSearch{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px}
+#placeSearch label{font-weight:700;font-size:15px}
+.place-controls,#placeChoices{display:flex;gap:10px;flex-wrap:wrap}
+.place-controls{margin:10px 0}
+.place-controls input{min-width:0;flex:1 1 180px;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-size:16px}
+#placeSearch small{color:var(--muted);line-height:1.5}
+#placeSearch small a{text-decoration:underline}
+#placeChoices:not(:empty),.more-facilities{margin-top:16px}
+.more-facilities[hidden]{display:none}
+.nearby-page .facility-card,#placeChoices button{overflow-wrap:anywhere;white-space:normal}
+@media(max-width:480px){.place-controls button{width:100%}}

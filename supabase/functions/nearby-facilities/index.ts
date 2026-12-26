@@ -5,8 +5,8 @@ const corsHeaders = {
 };
 
 const endpoints = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter"
+  "https://overpass.private.coffee/api/interpreter",
+  "https://overpass-api.de/api/interpreter"
 ];
 const radiusMeters = 15000;
 type OverpassElement = {

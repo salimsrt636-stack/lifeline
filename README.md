@@ -8,7 +8,7 @@ A responsive HTML/CSS/JavaScript blood donor community project. It includes:
 - Donor profiles can use one of six illustrated avatars or upload a photo. Uploaded images are resized and stored in the public Supabase `donor-avatars` bucket; they are visible to anyone viewing donor listings.
 - Blood requests with blood group, hospital/location, units and a required urgency deadline from 1 to 24 hours.
 - Smart Match filters available donors using a transparent potential ABO/Rh red-cell compatibility table and optionally prioritizes mapped profiles within 15 km. It is a discovery aid only; a qualified hospital or blood bank must confirm eligibility and compatibility through screening and crossmatching.
-- A dedicated nearby facilities page uses one location-based search to show separate blood-bank and hospital lists within 15 km, sorted by distance. The page displays lists only and does not load a map.
+- Nearby facilities lists the closest six results per category first, with more available within 15 km. Device location uses HTTPS or localhost. Manual search sends the typed city to Open-Meteo (GeoNames) and uses the selected city centre. The browser queries OpenStreetMap Overpass directly and can fall back to the Supabase function.
 - Home and Blood Requests pages use the same Supabase project. Supabase configuration is required; the app does not provide local or offline accounts and records.
 - Signed-in users can view, edit, close, and reopen their own requests from their profile or the Blood Requests page.
 - Requests automatically leave public listings after their requested deadline; owners can renew or reopen them for 24 hours.

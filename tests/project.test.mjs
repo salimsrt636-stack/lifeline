@@ -202,7 +202,7 @@ test("nearby facilities page searches the 15 km area and handles browser executi
   assert.match(nearbyScript, /const radiusKm = 15/);
   assert.match(nearbyScript, /tags\.healthcare === "blood_bank"/);
   assert.match(nearbyScript, /functions\/v1\/nearby-facilities/);
-  assert.match(nearby, /Your coordinates are sent to Lifeline's facility-search service and OpenStreetMap/);
+  assert.match(nearby, /Your coordinates are sent to OpenStreetMap and, if necessary, Lifeline’s backup search service/);
   assert.match(nearby, /id="findNearby"/);
   assert.match(nearby, /Blood banks within 15 km/);
   assert.match(nearby, /Hospitals within 15 km/);
@@ -214,7 +214,7 @@ test("nearby facilities page searches the 15 km area and handles browser executi
   assert.match(nearbyFunction, /const radiusMeters = 15000/);
   assert.doesNotMatch(nearbyFunction, /admin_level|placeNamePattern|payload\.state|payload\.district/);
   assert.match(nearbyFunction, /overpass-api\.de\/api\/interpreter/);
-  assert.match(nearbyFunction, /overpass\.kumi\.systems\/api\/interpreter/);
+  assert.match(nearbyFunction, /overpass\.private\.coffee\/api\/interpreter/);
   assert.match(supabaseConfig, /\[functions\.nearby-facilities\]\s+verify_jwt = false/);
   assert.match(nearbyScript, /navigator\.geolocation\.getCurrentPosition/);
   assert.match(nearbyScript, /location\.protocol === "file:"[\s\S]*Chrome blocks location on file pages/);
@@ -235,7 +235,7 @@ test("nearby facilities page searches the 15 km area and handles browser executi
 async function nearbyContext(fetch) {
   const element = { addEventListener() {}, querySelectorAll: () => [] };
   const context = vm.createContext({
-    document: { getElementById: () => element }, window: {}, fetch, AbortSignal
+    document: { getElementById: () => element }, window: {}, fetch, AbortController, setTimeout, clearTimeout
   });
   vm.runInContext(await read("assets/js/nearby.js"), context);
   return context;
@@ -248,6 +248,18 @@ test("nearby results use mapped categories, preserve shared locations and enforc
     site("hospital"), site("blood_bank"), site("hospital"), site("cafe", 0.01), site("hospital", 0.2)
   ], 0, 0);
   assert.deepEqual(Array.from(places, p => p.type), ["Hospital", "Blood bank"]);
+});
+
+test("nearby search recovers from an incomplete provider response without AbortSignal.timeout", async () => {
+  const calls=[];
+  const context=await nearbyContext(async url=>{
+    calls.push(url);
+    return {ok:true,json:async()=>calls.length===1?{elements:[],remark:"timeout"}:{elements:[{id:12}]}};
+  });
+  const data=await context.fetchFacilities(12,77);
+  assert.equal(data.elements[0].id,12);
+  assert.equal(calls.length,2);
+  assert.match(calls[1],/overpass\.private\.coffee/);
 });
 
 test("nearby fallback distinguishes empty results from failed searches", async () => {

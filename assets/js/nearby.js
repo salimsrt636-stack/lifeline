@@ -1,5 +1,5 @@
-// Cleaned nearby facilities script
-const status = document.getElementById("facilityStatus");
+// Nearby facilities
+const facilityStatus = document.getElementById("facilityStatus");
 const results = document.getElementById("facilityResults");
 const button = document.getElementById("findNearby");
 const menuToggle = document.getElementById("nearbyMenuToggle");
@@ -81,112 +81,211 @@ function renderFacilityCards(places) {
   }).join("");
 }
 
-function renderFacilities(places) {
-  const bloodBanks = places.filter(p => p.type === "Blood bank");
-  const hospitals = places.filter(p => p.type === "Hospital");
-  status.textContent = `Found ${bloodBanks.length} blood banks and ${hospitals.length} hospitals within 15 km, sorted by distance.`;
-  results.innerHTML = `
-    <section class="facility-group" aria-labelledby="bloodBankResultsTitle">
-      <div class="facility-group-heading"><h2 id="bloodBankResultsTitle">Blood banks within 15 km</h2><span>${bloodBanks.length}</span></div>
-      <div class="facility-category-cards">${renderFacilityCards(bloodBanks)}</div>
-    </section>
-    <section class="facility-group" aria-labelledby="hospitalResultsTitle">
-      <div class="facility-group-heading"><h2 id="hospitalResultsTitle">Hospitals within 15 km</h2><span>${hospitals.length}</span></div>
-      <div class="facility-category-cards">${renderFacilityCards(hospitals)}</div>
-    </section>`;
+function renderFacilities(places, origin) {
+  results.replaceChildren();
+  const groups = [
+    ["Blood bank", "Blood banks", "bloodBankResultsTitle"],
+    ["Hospital", "Hospitals", "hospitalResultsTitle"]
+  ];
+  const counts = [];
+  for (const [type, title, id] of groups) {
+    const list = places.filter(place => place.type === type);
+    counts.push(list.length);
+    const section = document.createElement("section");
+    section.className = "facility-group";
+    section.setAttribute("aria-labelledby", id);
+    section.innerHTML = '<div class="facility-group-heading"><h2 id="' + id + '">' + title +
+      ' within 15 km</h2><span>' + list.length + '</span></div><div class="facility-category-cards"></div>';
+    const cards = section.lastElementChild;
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "btn btn-outline btn-small more-facilities";
+    let shown = 0;
+    function nextPage() {
+      const batch = list.slice(shown, shown + 6);
+      cards.insertAdjacentHTML("beforeend", renderFacilityCards(batch));
+      shown += batch.length;
+      more.hidden = shown >= list.length;
+      more.textContent = "Show more " + title.toLowerCase() + " (" + shown + " of " + list.length + ")";
+    }
+    more.onclick = nextPage;
+    nextPage();
+    section.append(more);
+    results.append(section);
+  }
+  facilityStatus.textContent = "Within 15 km of " + origin + " · Blood banks: " + counts[0] +
+    " · Hospitals: " + counts[1] + ". Nearest first by straight-line distance.";
+}
+
+// Include response parsing in the timeout, including browsers without AbortSignal.timeout.
+async function getJSON(url, options, milliseconds) {
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  const request = async () => {
+    const response = await fetch(url, { ...options, signal: controller?.signal, credentials: "omit" });
+    if (!response.ok) throw new Error("Search returned HTTP " + response.status);
+    return response.json();
+  };
+  let timer;
+  try {
+    return await Promise.race([request(), new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        controller?.abort();
+        reject(new Error("Search timed out."));
+      }, milliseconds);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
+function validateData(data) {
+  if (!Array.isArray(data?.elements) || data.remark) throw new Error("Incomplete search response.");
+  return data;
 }
 
 async function fetchFromOpenStreetMap(lat, lon) {
-  const overpassQuery = `[out:json][timeout:20];(
-    nwr["amenity"~"^(hospital|blood_bank)$"](around:${radiusKm * 1000},${lat},${lon});
-    nwr["healthcare"~"^(hospital|blood_bank)$"](around:${radiusKm * 1000},${lat},${lon});
-  );out center tags;`;
+  // A bounding box limits the provider's work. prepareFacilities checks the exact radius.
+  const dy = radiusKm / 110;
+  const edge = Math.min(90, Math.abs(lat) + dy);
+  const dx = dy / Math.cos(edge * Math.PI / 180);
+  const bounds = Math.abs(lon) + dx >= 180
+    ? `around:${radiusKm * 1000},${lat},${lon}`
+    : [lat - dy, lon - dx, lat + dy, lon + dx].map(n => n.toFixed(5)).join(",");
+  const query = `[out:json][timeout:14];(
+    nwr["amenity"~"^(hospital|blood_bank)$"](${bounds});
+    nwr["healthcare"~"^(hospital|blood_bank)$"](${bounds});
+  );out center tags qt;`;
   for (const endpoint of [
     "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter"
+    "https://overpass.private.coffee/api/interpreter"
   ]) {
     try {
-      const res = await fetch(endpoint, {
+      return validateData(await getJSON(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-        body: `data=${encodeURIComponent(overpassQuery)}`,
-        signal: AbortSignal.timeout(12000)
-      });
-      if (!res.ok) continue;
-      const data = await res.json();
-      if (Array.isArray(data.elements) && !data.remark) return data;
+        body: "data=" + encodeURIComponent(query)
+      }, 17000));
     } catch {
-      // Try the next provider.
+      facilityStatus.textContent = "Trying another facility provider…";
     }
   }
   throw new Error("OpenStreetMap search is unavailable.");
 }
 
-async function fetchFacilities(search) {
-  if (!config?.url || !config?.anonKey) {
-    throw new Error("Supabase is not configured. Add the project URL and publishable key to supabase-config.js.");
+async function fetchFacilities(latitude, longitude) {
+  try {
+    return await fetchFromOpenStreetMap(latitude, longitude);
+  } catch {
+    facilityStatus.textContent = "Checking Lifeline’s backup search service…";
   }
-  const response = await fetch(`${config.url.replace(/\/$/, "")}/functions/v1/nearby-facilities`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "apikey": config.anonKey
-    },
-    body: JSON.stringify(search),
-    signal: AbortSignal.timeout(35000)
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || `Facility search returned HTTP ${response.status}.`);
-  if (!Array.isArray(data.elements)) throw new Error("Facility search returned an invalid response.");
-  return data;
+  if (config?.url && config.anonKey) {
+    try {
+      return validateData(await getJSON(config.url.replace(/\/$/, "") + "/functions/v1/nearby-facilities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: config.anonKey },
+        body: JSON.stringify({latitude, longitude})
+      }, 9000));
+    } catch {
+      console.warn("The nearby-facilities Supabase function could not be reached.");
+    }
+  }
+  throw new Error("No search provider available.");
 }
 
-button.addEventListener("click", () => {
-  if (location.protocol === "file:") {
-    status.textContent = "Chrome blocks location on file pages. Open Lifeline with VS Code Live Server or HTTPS, then allow location access.";
-    return;
-  }
-  if (!navigator.geolocation) {
-    status.textContent = "This browser does not support location access. Nearby facilities cannot be searched.";
-    return;
-  }
-  button.disabled = true;
-  status.textContent = "Getting your location…";
+const placeForm = document.getElementById("placeSearch");
+const choices = document.getElementById("placeChoices");
+const placeName = document.getElementById("placeName");
+
+function busy(active) {
+  button.disabled = active;
+  for (const control of placeForm.querySelectorAll("input, button")) control.disabled = active;
+  results.setAttribute("aria-busy", String(active));
+}
+
+async function searchAt(latitude, longitude, origin) {
+  busy(true);
   results.replaceChildren();
-  navigator.geolocation.getCurrentPosition(async pos => {
-    const { latitude, longitude } = pos.coords;
-    status.textContent = "Finding hospitals and blood banks within 15 km…";
-    try {
-      let data;
-      try {
-        data = await fetchFacilities({ latitude, longitude });
-      } catch (apiErr) {
-        console.warn("Function call failed, trying OSM fallback:", apiErr);
-        try {
-          data = await fetchFromOpenStreetMap(latitude, longitude);
-        } catch {
-          throw apiErr;
-        }
-      }
-      const places = prepareFacilities(data.elements, latitude, longitude);
-      renderFacilities(places);
-    } catch (err) {
-      console.error("Could not search nearby facilities:", err);
-      const msg = err instanceof TypeError && err.message === "Failed to fetch"
-        ? "The nearby-facilities Supabase function could not be reached. Deploy it with supabase functions deploy nearby-facilities and check your connection."
-        : err instanceof Error ? err.message : "An unexpected error occurred.";
-      status.textContent = `Could not load nearby facility data: ${msg}`;
-      results.innerHTML = `<div class="facility-card"><p>Check your connection and select Find near me again.</p></div>`;
-    } finally {
-      button.disabled = false;
+  facilityStatus.textContent = "Finding facilities within 15 km of " + origin + "…";
+  try {
+    const data = await fetchFacilities(latitude, longitude);
+    renderFacilities(prepareFacilities(data.elements, latitude, longitude), origin);
+  } catch {
+    facilityStatus.textContent = "The facility services are unavailable. Check your connection or try again shortly.";
+    const retry = document.createElement("button");
+    retry.className = "btn btn-outline";
+    retry.textContent = "Retry search";
+    retry.onclick = () => searchAt(latitude, longitude, origin);
+    results.append(retry);
+  } finally { busy(false); }
+}
+
+function getPosition(highAccuracy) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject({code: 3}), 14000);
+    navigator.geolocation.getCurrentPosition(pos => {
+      clearTimeout(timer);
+      resolve(pos.coords);
+    }, error => {
+      clearTimeout(timer);
+      reject(error);
+    }, {enableHighAccuracy: highAccuracy, timeout: 10000, maximumAge: highAccuracy ? 0 : 60000});
+  });
+}
+
+button.addEventListener("click", async () => {
+  results.replaceChildren();
+  choices.replaceChildren();
+  if (location.protocol === "file:") {
+    facilityStatus.textContent = "Chrome blocks location on file pages. Open Lifeline with VS Code Live Server or HTTPS, or search by city.";
+    return;
+  }
+  if (!window.isSecureContext || !navigator.geolocation) {
+    facilityStatus.textContent = "Location is unavailable. Open Lifeline over HTTPS or search by city.";
+    return;
+  }
+  busy(true);
+  facilityStatus.textContent = "Getting your location…";
+  try {
+    let coords;
+    try { coords = await getPosition(false); }
+    catch (error) {
+      if (error.code === 1) throw error;
+      facilityStatus.textContent = "Trying a more accurate location…";
+      coords = await getPosition(true);
     }
-  }, err => {
-    status.textContent = err.code === 1
-      ? "Location is blocked in Chrome. Open site settings beside the address bar, set Location to Allow, then select Find near me again."
-      : err.code === 3
-        ? "Location request timed out. Try again to search in Lifeline."
-        : "Your location is unavailable. Try again to search in Lifeline.";
-    results.innerHTML = `<div class="facility-card"><p>Nearby facilities stay inside Lifeline. Allow location access and try again.</p></div>`;
-    button.disabled = false;
-  }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
+    await searchAt(coords.latitude, coords.longitude, coords.accuracy > 1000 ? "your approximate location" : "your location");
+  } catch (error) {
+    facilityStatus.textContent = error.code === 1
+      ? "Location is blocked. Allow location in your browser and device settings or search by city."
+      : "We couldn't determine your location. Turn on location services or search by city.";
+  } finally { busy(false); }
+});
+
+placeName.addEventListener("input", () => choices.replaceChildren());
+placeForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const name = placeName.value.trim();
+  if (name.length < 2) {
+    facilityStatus.textContent = "Enter at least two letters of the city name.";
+    return;
+  }
+  choices.replaceChildren();
+  results.replaceChildren();
+  busy(true);
+  facilityStatus.textContent = "Looking up cities…";
+  try {
+    const data = await getJSON("https://geocoding-api.open-meteo.com/v1/search?name=" +
+      encodeURIComponent(name) + "&count=6&language=en", {}, 10000);
+    const locations = (data.results || []).filter(p => Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
+    for (const place of locations) {
+      const label = [place.name, place.admin1, place.country].filter(Boolean).join(", ");
+      const select = document.createElement("button");
+      select.type = "button";
+      select.className = "btn btn-outline btn-small";
+      select.textContent = label;
+      select.onclick = () => searchAt(place.latitude, place.longitude, label + " (city centre)");
+      choices.append(select);
+    }
+    facilityStatus.textContent = locations.length ? "Choose a location to search within 15 km." : "No matching city found. Check the spelling or try a nearby town.";
+  } catch {
+    facilityStatus.textContent = "City lookup is unavailable. Try again or select Find near me.";
+  } finally { busy(false); }
 });

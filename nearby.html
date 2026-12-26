@@ -31,11 +31,20 @@
         <div>
           <div class="eyebrow">OPENSTREETMAP DIRECTORY</div>
           <h1>Hospitals & blood banks nearby</h1>
-          <p>Select Find near me to see separate lists of hospitals and blood banks within 15 km, sorted by distance. Your coordinates are sent to Lifeline's facility-search service and OpenStreetMap; Lifeline does not store them. For an emergency, contact local emergency services and a hospital directly.</p>
+          <p>Find hospitals and blood banks within 15 km, nearest first. Your coordinates are sent to OpenStreetMap and, if necessary, Lifeline’s backup search service. Lifeline does not store them. For an emergency, contact local emergency services and a hospital directly.</p>
         </div>
         <button class="btn btn-white" id="findNearby" type="button">⌖ Find near me</button>
       </div>
-      <p id="facilityStatus" class="form-message" role="status" aria-live="polite">Select Find near me to show facilities within 15 km.</p>
+      <form id="placeSearch">
+        <label for="placeName">Or search from a city or town</label>
+        <div class="place-controls">
+          <input type="search" id="placeName" minlength="2" maxlength="100" required placeholder="e.g. Bengaluru" autocomplete="address-level2">
+          <button class="btn btn-primary" type="submit">Find city</button>
+        </div>
+        <small>City searches use the town centre, not your exact location. City names go to <a href="https://open-meteo.com/en/docs/geocoding-api" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (GeoNames).</small>
+        <div id="placeChoices"></div>
+      </form>
+      <p id="facilityStatus" class="form-message" role="status" aria-live="polite">Use your location or choose a city to search within 15 km.</p>
       <div class="facility-results" id="facilityResults" aria-live="polite">
         <section class="facility-group" aria-labelledby="bloodBankResultsTitle">
           <div class="facility-group-heading"><h2 id="bloodBankResultsTitle">Blood banks within 15 km</h2><span>—</span></div>
