@@ -9,6 +9,40 @@ const id = "00000000-0000-4000-8000-000000000001";
 const request = {id,status:"open",hospital:"City Hospital",city:"Test",blood_group:"O+",units:1,needed_by:"2099-01-01"};
 const tick = () => new Promise(resolve=>setImmediate(resolve));
 
+test("reset targets the public homepage and waits for Supabase recovery before changing a password",async t=>{
+  const dom=new JSDOM(await readFile("index.html","utf8"),{runScripts:"outside-only",url:"http://127.0.0.1:5502/index.html#reset-password"});
+  const w=dom.window;
+  t.after(()=>w.close());
+  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+  w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+  let notify,redirect,password;
+  const auth={
+    onAuthStateChange(fn){notify=fn;},
+    getSession:()=>new Promise(()=>{}),
+    async resetPasswordForEmail(email,options){redirect=options.redirectTo;return {};},
+    async updateUser(input){password=input.password;return {};}
+  };
+  w.supabase={createClient:()=>({auth})};
+  w.eval(await readFile("supabase-config.js","utf8"));
+  w.eval(workflow);
+  w.eval(await readFile("app.js","utf8"));
+  const get=id=>w.document.getElementById(id);
+  assert.equal(get("recoveryForm").dataset.mode,"request");
+  assert.match(get("recoveryMessage").textContent,/expired/);
+  get("recoveryEmail").value="test@example.org";
+  get("recoverySubmit").click();
+  await tick();
+  assert.equal(redirect,"https://salimsrt636-stack.github.io/lifeline/");
+  assert.equal(password,undefined);
+  notify("PASSWORD_RECOVERY",{user:{id:"owner"}});
+  assert.equal(get("recoveryForm").dataset.mode,"update");
+  get("recoveryPassword").value="example-only";
+  get("recoverySubmit").click();
+  await tick();
+  assert.equal(password,"example-only");
+  assert.equal(get("recoveryDialog").open,false);
+});
+
 test("home page clears private drafts and location when the account signs out",async t=>{
   const dom = new JSDOM(await readFile("index.html","utf8"),{runScripts:"outside-only",url:"https://example.org/"});
   const w = dom.window;

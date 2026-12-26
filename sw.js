@@ -1,4 +1,4 @@
-const cacheName="lifeline-offline-v1";
+const cacheName="lifeline-offline-v2";
 const root=self.registration.scope;
 const url=path=>new URL(path,root).href;
 const offline=url("offline.html");

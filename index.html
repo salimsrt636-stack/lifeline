@@ -52,12 +52,7 @@
           <button class="hero-request-link" id="heroRequest">Need to request blood? Start here →</button>
           <div class="trust-row"><div class="trust-avatars"><span>🧑🏽</span><span>👩🏻</span><span>🧔🏾</span><span>👩🏽</span></div><div><strong>Local people. Real help.</strong><small>Built around community support</small></div></div>
         </div>
-        <div class="hero-visual">
-          <img class="hero-photo" src="https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&fit=crop&w=1200&q=85" alt="Healthcare professional helping a patient" onerror="this.onerror=null;this.alt='Lifeline heart';this.src='assets/response/heart.svg'">
-          <div class="floating-card blood-card"><span class="blood-icon">🩸</span><div><strong>Every drop matters</strong><small>Give blood. Give hope.</small></div></div>
-          <div class="floating-card people-card"><div class="mini-check">✓</div><div><strong>People helping people</strong><small>Connect with your community</small></div></div>
-          <div class="hero-shape"></div>
-        </div>
+        <img class="home-pulse" src="assets/response/pulse.svg" alt="">
       </div>
     </section>
 
@@ -222,7 +217,8 @@
   <div class="modal-backdrop hidden" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
     <div class="modal modal-wide"><button class="modal-close" data-close="profileModal" aria-label="Close">×</button><div class="modal-kicker">MY LIFELINE</div><h2 id="profileTitle">Your profile & history</h2><div id="profileContent"></div></div>
   </div>
-  <dialog id="recoveryDialog" class="report-dialog">
+  <dialog id="recoveryDialog" class="report-dialog" aria-labelledby="recoveryTitle" aria-describedby="recoveryIntro">
+    <div class="reset-heading">LIFELINE ACCOUNT</div>
     <h2 id="recoveryTitle">Reset your password</h2>
     <p id="recoveryIntro">We will email you a secure password reset link.</p>
     <form id="recoveryForm">

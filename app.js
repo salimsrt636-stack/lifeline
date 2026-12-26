@@ -2,6 +2,12 @@
    Never put a service_role key in browser code. */
 const config = window.LIFELINE_SUPABASE_CONFIG;
 const hasSupabaseConfig = Boolean(config?.url && config?.anonKey && window.supabase);
+// Supabase consumes the callback fragment while initializing the session.
+const recoveryProblem = (() => {
+  const params = new URLSearchParams(location.hash.slice(1));
+  return location.hash === "#reset-password" || params.get("error_code")==="otp_expired" ||
+    (params.has("error") && params.get("type")==="recovery");
+})();
 const sb = hasSupabaseConfig ? window.supabase.createClient(config.url, config.anonKey) : null;
 
 const $ = (id) => document.getElementById(id);
@@ -144,7 +150,12 @@ function setAuthMode(mode) {
 }
 function setMessage(id,msg,success=false){$(id).textContent=msg;$(id).className="form-message"+(success?" success":"");}
 
-$("passwordResetButton").addEventListener("click",()=>{
+let recoveryUserId=null;
+function requestReset(message=""){
+  recoveryUserId=null;
+  $("recoveryPassword").value="";
+  $("recoveryEmail").value=$("authEmail").value.includes("@") ? $("authEmail").value.trim() : "";
+  $("recoveryMessage").classList.remove("success");
   $("recoveryEmailWrap").classList.remove("hidden");
   $("recoveryPasswordWrap").classList.add("hidden");
   $("recoveryEmail").required=true;
@@ -152,9 +163,30 @@ $("passwordResetButton").addEventListener("click",()=>{
   $("recoveryTitle").textContent="Reset your password";
   $("recoveryIntro").textContent="We will email you a secure password reset link.";
   $("recoverySubmit").textContent="Send reset link";
-  $("recoveryMessage").textContent="";
+  $("recoveryMessage").textContent=message;
   $("recoveryForm").dataset.mode="request";
-  $("recoveryDialog").showModal();
+  if(!$("recoveryDialog").open)$("recoveryDialog").showModal();
+}
+$("passwordResetButton").addEventListener("click",()=>requestReset());
+function choosePassword(userId){
+  recoveryUserId=userId;
+  $("recoveryForm").reset();
+  $("recoveryEmailWrap").classList.add("hidden");
+  $("recoveryPasswordWrap").classList.remove("hidden");
+  $("recoveryEmail").required=false;
+  $("recoveryPassword").required=true;
+  $("recoveryTitle").textContent="Choose a new password";
+  $("recoveryIntro").textContent="Enter at least 8 characters for your Lifeline account.";
+  $("recoverySubmit").textContent="Update password";
+  $("recoveryMessage").classList.remove("success");
+  $("recoveryMessage").textContent="";
+  $("recoveryForm").dataset.mode="update";
+  if(!$("recoveryDialog").open)$("recoveryDialog").showModal();
+  $("recoveryPassword").focus();
+}
+$("recoveryDialog").addEventListener("close",()=>{
+  recoveryUserId=null;
+  $("recoveryPassword").value="";
 });
 $("resendConfirmationButton").addEventListener("click",async()=>{
   if(!sb){setMessage("authMessage","Supabase is not configured. Add the project URL and publishable key before using accounts.");return;}
@@ -174,9 +206,14 @@ $("recoveryForm").addEventListener("submit",async event=>{
   if(!sb){$("recoveryMessage").textContent="Supabase is not configured. Add the project URL and publishable key before using accounts.";return;}
   const submit=$("recoverySubmit");
   submit.disabled=true;
+  $("recoveryMessage").classList.remove("success");
   $("recoveryMessage").textContent="Please wait…";
   try{
     if($("recoveryForm").dataset.mode==="update"){
+      if(!recoveryUserId||recoveryUserId!==currentUser?.id){
+        requestReset("This reset session is no longer active. Request a new link.");
+        return;
+      }
       const {error}=await sb.auth.updateUser({password:$("recoveryPassword").value});
       if(error)throw error;
       $("recoveryDialog").close();
@@ -184,9 +221,9 @@ $("recoveryForm").addEventListener("submit",async event=>{
       showToast("Your password has been updated.");
     }else{
       const email=$("recoveryEmail").value.trim().toLowerCase();
-      const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:`${location.origin}${location.pathname}#reset-password`});
+      const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:config.recoveryUrl || new URL("./",location.href).href});
       if(error)throw error;
-      $("recoveryMessage").textContent="If that account exists, a password reset link has been sent.";
+      $("recoveryMessage").textContent="If that account exists, check your email. Open the newest link to choose a password on Lifeline.";
       $("recoveryMessage").classList.add("success");
     }
   }catch(error){$("recoveryMessage").textContent=error.message||"Could not complete password reset.";}
@@ -209,14 +246,14 @@ function clearPrivateFields() {
 }
 async function refreshSession() {
   if (!sb) throw new Error("Supabase is not configured. Add the project URL and publishable key to supabase-config.js.");
-  const {data:{session},error}=await sb.auth.getSession();
-  if(error)throw error;
-  currentUser=session?.user||null;
-  if(currentUser) await loadCurrentProfile();
   sb.auth.onAuthStateChange((_event,session)=>{
     if(currentUser && currentUser.id!==session?.user?.id)clearPrivateFields();
     currentUser=session?.user||null;
     updateNav();
+    if(_event==="PASSWORD_RECOVERY" && currentUser){
+      choosePassword(currentUser.id);
+      return;
+    }
     if(_event==="INITIAL_SESSION")return;
     setTimeout(async()=>{
       try { await loadCurrentProfile();updateNav();await loadData(); }
@@ -226,6 +263,14 @@ async function refreshSession() {
       }
     },0);
   });
+  if(recoveryProblem){
+    history.replaceState(null,"",location.pathname);
+    requestReset("This link is expired or incomplete. Request a new password reset email.");
+  }
+  const {data:{session},error}=await sb.auth.getSession();
+  if(error)throw error;
+  currentUser=session?.user||null;
+  if(currentUser) await loadCurrentProfile();
   updateNav();
 }
 function updateNav() {
@@ -793,18 +838,7 @@ async function init(){
     else setAuthMode("signup");
   }else if(location.hash==="#login")setAuthMode("login");
   else if(location.hash==="#join")setAuthMode("signup");
-  else if(location.hash==="#reset-password"||new URLSearchParams(location.hash.slice(1)).get("type")==="recovery"){
-    $("recoveryEmailWrap").classList.add("hidden");
-    $("recoveryPasswordWrap").classList.remove("hidden");
-    $("recoveryEmail").required=false;
-    $("recoveryPassword").required=true;
-    $("recoveryTitle").textContent="Choose a new password";
-    $("recoveryIntro").textContent="Enter a new password for your Lifeline account.";
-    $("recoverySubmit").textContent="Update password";
-    $("recoveryMessage").textContent="";
-    $("recoveryForm").dataset.mode="update";
-    $("recoveryDialog").showModal();
-  }
+
 }
 init().catch(error=>{
   console.error("Lifeline could not finish loading:",error);

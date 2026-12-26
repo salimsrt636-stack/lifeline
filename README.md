@@ -168,6 +168,8 @@ Use the Supabase Dashboard or a trusted server-side admin tool to set this claim
 
 ## Password reset and account removal
 
+In Supabase Authentication → URL Configuration, set Site URL to `https://salimsrt636-stack.github.io/lifeline/` and add the same exact address to Redirect URLs. Remove the retired Netlify address. The recovery email template should link to `{{ .ConfirmationURL }}`. Keep `recoveryUrl` in `supabase-config.js` aligned with the published homepage. After changes, request a fresh email and test the newest link on a phone. The password form opens on the Supabase PASSWORD_RECOVERY event.
+
 The login form supports resending signup confirmation and requesting a password reset. Confirm the deployed site URL is in Supabase Auth's redirect allowlist. A signed-in user can remove only their donor listing, or permanently delete their account from the profile; deploy `delete-account` first. The function verifies the caller token and deletes only that caller. Linked Lifeline records are removed by their database foreign-key cascades.
 
 ## Hosting
