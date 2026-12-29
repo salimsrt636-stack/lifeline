@@ -151,6 +151,30 @@ async function test() {
   await login(2);
   assert.equal((await rows("select * from inbox where request_id='"+sos+"'")).length,2);
   await sql("reset role; select peer_maintenance()");
+  // Exercise the webhook without sending anything to a real device.
+  await sql(`
+    create schema vault;
+    create schema net;
+    create table vault.secrets (id uuid default gen_random_uuid(), name text, decrypted_secret text);
+    create view vault.decrypted_secrets as select * from vault.secrets;
+    create function vault.create_secret(text,text) returns void language sql as $$
+      insert into vault.secrets(name,decrypted_secret) values($2,$1) $$;
+    create function vault.update_secret(uuid,text) returns void language sql as $$
+      update vault.secrets set decrypted_secret=$2 where id=$1 $$;
+    create table net.calls(payload jsonb);
+    create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds integer)
+      returns void language sql as $$ insert into net.calls values($3) $$;
+  `);
+  const hook=fs.readFileSync("supabase/push-hook.sql","utf8")
+    .replace("create extension if not exists pg_net with schema extensions;","")
+    .replaceAll("__HOOK_SECRET__","a".repeat(64));
+  await sql(hook);
+  await sql(hook);
+  await sql("insert into public.inbox(user_id,message) values("+uid(2)+",'Private test message')");
+  const deliveries=await rows("select payload from net.calls");
+  assert.equal(deliveries.length,1);
+  assert.deepEqual(Object.keys(deliveries[0].payload.record),["id"]);
+  assert.equal(deliveries[0].payload.table,"inbox");
   await db.close();
   console.log("Dashboard integration passed");
 }

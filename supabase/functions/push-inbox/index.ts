@@ -23,7 +23,7 @@ Deno.serve(async (request:Request)=>{
   if(error)return new Response("Device lookup failed",{status:500});
   const vapidDetails={subject:env("VAPID_SUBJECT"),publicKey:env("VAPID_PUBLIC_KEY"),privateKey:env("VAPID_PRIVATE_KEY")};
   let failed=0;
-  await Promise.all((data||[]).map(async device=>{
+  async function deliver(device:{endpoint:string;subscription:Record<string,unknown>}){
     try{
       const dest=new URL(device.endpoint);
       if(dest.protocol!=="https:"||dest.port||dest.username||dest.password||
@@ -34,6 +34,10 @@ Deno.serve(async (request:Request)=>{
       else if(!result.ok)failed++;
       await result.body?.cancel();
     }catch{failed++;}
-  }));
+  }
+  // Bound simultaneous outgoing requests for accounts with multiple devices.
+  for(let i=0;i<(data?.length||0);i+=4){
+    await Promise.all((data||[]).slice(i,i+4).map(deliver));
+  }
   return Response.json({failed},{status:failed?502:200});
 });

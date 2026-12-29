@@ -2,6 +2,18 @@
 
 The public site works without this setup. Background delivery and shared availability dates require it. Use the existing Supabase project `rdpixosnvhxsbhrczmna` with the project's schema, dashboard, response, peer and donor permission migrations already installed.
 
+## Windows quick setup
+
+For a first-time setup, open the Lifeline folder in VS Code. Run this command in PowerShell when you are ready to change the backend. If you have previously configured VAPID or an inbox webhook, review section 3 first to avoid duplicate deliveries or replacing your keys.
+
+```powershell
+.\tools\setup-backend.ps1
+```
+
+Type `SETUP` when prompted. Sign in to Supabase. The script creates private keys outside the repository, sets the function secrets and deploys the push function. It does not execute database SQL. Open `$HOME\.lifeline-setup\activate.private.sql` locally and run its contents in the [Supabase SQL editor](https://supabase.com/dashboard/project/rdpixosnvhxsbhrczmna/sql/new). This covers steps 1 and 3. Complete steps 2 and 4 below. Never share that file or commit it.
+
+To check local prerequisites without deployment, run `.\tools\setup-backend.ps1 -CheckOnly`. If PowerShell blocks scripts, use the manual steps below.
+
 ## 1. Enable confirmation dates
 
 Run [the availability migration](supabase/migrations/202612270001_availability.sql) in the [SQL editor](https://supabase.com/dashboard/project/rdpixosnvhxsbhrczmna/sql/new). Existing donors start without a confirmation date. Click **Confirm availability** on a donor dashboard. Check a second browser after refreshing the donor list. Pausing clears the stamp. Listings older than seven days are labelled, not automatically removed.

@@ -340,7 +340,9 @@ $("authForm").addEventListener("submit",async e=>{
         closeModal("authModal");
         showToast("Account created and you are now logged in.");
       }else{
+        $("authPassword").value="";
         setMessage("authMessage","Check your inbox for a confirmation link, then log in. If needed, choose Log in to resend the email.",true);
+        return;
       }
     } else {
       const isEmail = email.includes("@");
@@ -356,6 +358,10 @@ $("authForm").addEventListener("submit",async e=>{
     $("authPassword").value="";
     updateNav();
     if(returnAfterLogin(true))return;
+    if(authMode==="signup" && $("authIntent").value==="dashboard" && !["#profile","#request"].includes(location.hash)){
+      location.replace("dashboard.html");
+      return;
+    }
     await loadData();
     if(resumeIntent())return;
     if(currentUser&&location.hash==="#profile")await openProfile();

@@ -54,7 +54,7 @@
     if(config?.pushPublicKey)return config.pushPublicKey;
     if(!config?.url)return "";
     try{
-      const response=await fetch(config.url+"/functions/v1/push-inbox",{cache:"no-store",signal:AbortSignal.timeout(6000)});
+      const response=await fetch(config.url+"/functions/v1/push-inbox",{cache:"no-store",signal:window.AbortSignal?.timeout?.(6000)});
       return response.ok?(await response.json()).publicKey:"";
     }catch{return "";}
   }

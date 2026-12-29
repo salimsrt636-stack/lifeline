@@ -52,7 +52,7 @@
     $("availability").innerHTML = donor
       ? `<div><strong>${esc(donor.blood_group)} · ${donor.available ? "Available" : "Availability paused"}</strong>
         <p class="form-hint">Pausing stops matching alerts. Your listing remains visible unless hidden by a moderator.</p></div>
-        ${donor.available ? '<div class="availability-check"><span>'+(lastCheck?"Last confirmed: "+esc(lastCheck):"Please reconfirm your availability.")+'</span>'+button("confirm-available",donor.id,"Confirm availability")+'</div>' : ""}
+        ${donor.available && "availability_confirmed_at" in donor ? '<div class="availability-check"><span>'+(lastCheck?"Last confirmed: "+esc(lastCheck):"Please reconfirm your availability.")+'</span>'+button("confirm-available",donor.id,"Confirm availability")+'</div>' : ""}
         ${button(donor.available ? "pause" : "resume",donor.id,donor.available ? "Pause availability" : "Resume availability")}`
       : '<a class="btn btn-primary btn-small" href="index.html#profile">Register as a donor from your profile</a>';
 

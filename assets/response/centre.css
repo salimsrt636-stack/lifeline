@@ -454,3 +454,45 @@ html{scroll-padding-top:100px}
 .facility-actions a:hover{box-shadow:0 3px 10px #b91c3226;text-decoration:underline}
 .facility-actions a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 @container (max-width:280px){.facility-actions a{flex-basis:100%}}
+
+/* Account, sharing and language controls */
+#intentWrap[hidden],#requestGate[hidden],#requestForm[hidden],.share-actions [hidden]{display:none!important}
+#intentWrap select,.language-choice select{max-width:100%;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;font:inherit;padding:9px}
+#intentWrap select{display:block;width:100%;margin:6px 0 13px}
+#requestGate{padding:14px 0}
+#requestGate .btn{margin-top:10px}
+.language-choice,.availability-check,.share-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.language-choice{font-size:13px;font-weight:700;margin-block:14px}
+.settings-content .language-choice{justify-content:space-between}
+#home .language-choice{position:absolute;top:12px;right:20px;font-size:12px;color:white}
+#home .language-choice select{border:1px solid #ffffff70;background:#84112c;color:white;min-height:38px}
+.availability-check{font-size:13px;color:var(--muted)}
+.share-dialog{width:min(540px,calc(100% - 26px));max-height:90dvh;padding:20px;border:1px solid var(--line);border-radius:20px;background:var(--paper);color:var(--ink)}
+.share-dialog form{float:inline-end}
+.share-dialog canvas{display:block;width:100%;height:auto;border-radius:14px;margin-block:16px;clear:both}
+.share-actions{margin-top:12px}
+.share-actions .btn{font-size:13px;min-height:44px;white-space:normal;flex:1 1 auto}
+.share-dialog .share-actions a.btn-primary{background:#087754;color:#fff!important;text-decoration:none;border-color:#087754}
+.share-dialog .share-actions a.btn-primary:hover{background:#07583f}
+.share-dialog .share-actions .btn-outline{color:var(--ink)!important;text-decoration:none}
+html:not(:lang(en)) .header .container>nav:not(.quick-tools){display:none!important}
+html:not(:lang(en)) .header .nav .site-menu-trigger{display:inline-flex;align-items:center;justify-content:center}
+html:not(:lang(en)) .header .nav .quick-tools{margin-inline-start:auto}
+html:not(:lang(en)) .header .site-menu-nav a{white-space:normal}
+[data-whatsapp]{color:var(--green);border-color:var(--green)}
+html:not(:lang(en)) :is(button,.btn,.facility-actions a,.theme-choices button,.dash-actions a){white-space:normal;overflow-wrap:anywhere;min-width:0;line-height:1.5}
+html:not(:lang(en)) :is(.hero-copy h1,h2,h3,.eyebrow,.brand,.section-heading h1){letter-spacing:normal;line-height:1.35;overflow-wrap:anywhere}
+html:not(:lang(en)) .dash-metrics a{flex-wrap:wrap}
+html:not(:lang(en)) .facility-actions a{flex:1 1 100%}
+html[dir=rtl] :is(.settings-option,.form-grid label,.hero-copy,.request-form,.dash-card){text-align:start}
+html[dir=rtl] :is(.dash-art,.home-pulse){left:0;right:auto}
+html[dir=rtl] #home .language-choice{left:20px;right:auto}
+html[dir=rtl] :is(input[type=email],input[type=tel],input[type=number],.blood-badge,.facility-contact p){direction:ltr}
+@media(max-width:960px){
+  #home .language-choice{position:static;justify-content:flex-start}
+}
+@media(max-width:680px){
+  .share-actions .btn{width:100%}
+  .settings-content .language-choice{gap:5px}
+  .mobile-dock a{overflow-wrap:anywhere;min-width:0;line-height:1.4}
+}
