@@ -9,6 +9,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
   <script defer src="assets/response/qrcode.js"></script>
+  <link rel="stylesheet" href="assets/response/community.css">
+  <script defer src="assets/response/community.js"></script>
   <script defer src="assets/js/dashboard.js"></script>
   <link rel="stylesheet" href="assets/response/centre.css">
   <script src="assets/response/ui.js"></script>
@@ -56,6 +58,16 @@
     <div id="workspace" hidden>
       <div role="navigation" id="metrics" aria-label="Activity overview" class="dash-metrics"></div>
       <section class="dashboard-bar dash-card" id="availability" aria-label="Donor availability"></section>
+      <section class="dash-card care" id="care" aria-label="Community and SOS" hidden>
+        <div id="careLive"></div>
+        <div class="care-nav">
+          <button type="button" data-panel="plan" aria-expanded="false">Calendar &amp; reminders</button>
+          <button type="button" data-panel="groups" aria-expanded="false">My communities</button>
+          <button type="button" data-panel="awards" aria-expanded="false">Badges &amp; certificates</button>
+        </div>
+        <p id="careMessage" role="status"></p>
+        <div id="careBody" hidden></div>
+      </section>
       <div class="dash-columns">
         <div>
           <section class="dash-card" id="myRequestsSection"><div class="dashboard-bar"><h2 id="myRequestsTitle">My requests</h2><a href="requests.html#my-requests">Manage</a></div>

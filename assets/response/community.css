@@ -1,0 +1,34 @@
+.care{min-width:0;scroll-margin-top:100px}
+.care [hidden],.care [role=status]:empty{display:none}
+.care p,.care [role=status]{font-size:14px;line-height:1.6;color:var(--muted);margin:10px 0}
+.care h3{margin-top:24px;font-size:17px}
+.care .care-nav,.care-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.care-line,.care-actions,.care form{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.care-line{justify-content:space-between;border-top:1px solid var(--line);padding:16px 0}
+.care-line>*{min-width:0;max-width:100%}
+.care-progress{padding:16px;margin-bottom:16px;border:1px solid var(--line);border-left:4px solid #cb2140;border-radius:15px}
+.care-progress .care-line{border:0;padding:0}
+.care-progress progress{display:block;width:100%;height:12px;accent-color:#bc1934}
+.care-numbers{grid-template-columns:repeat(5,minmax(0,1fr));margin:18px 0}
+.care-numbers span,.care-medal{border-radius:12px;padding:12px;background:color-mix(in srgb,#bc1934 7%,transparent);font-size:13px}
+.care-numbers b,.care-medal strong{display:block;font:800 22px Manrope,sans-serif}
+.care button,.care input,.care select{min-width:0;max-width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;padding:10px 14px;font:inherit}
+.care button{cursor:pointer;font-size:14px;font-weight:750;line-height:1.4;white-space:normal}
+.care button:hover,.care button:focus-visible{border-color:#ce2a4b}
+.care button[aria-expanded=true],.care form button,.care button[data-op=certificate],.care button[data-op=backup]{background:#b81635;color:white;border-color:#b81635}
+.care form{align-items:end;margin:16px 0}
+.care label{display:grid;gap:6px;flex:1 1 210px;min-width:0;font-size:14px;font-weight:700}
+.care input,.care select{width:100%;font-size:16px;font-weight:400;box-sizing:border-box}
+.care option{background:Canvas;color:CanvasText}
+.care code{letter-spacing:.08em;font-weight:bold;user-select:all}
+#careBody{border-top:1px solid var(--line);padding-top:18px;margin-top:18px}
+.care-medal{padding:22px;margin:15px 0;border:1px solid var(--line)}
+@media(max-width:720px){
+ .care .care-nav{grid-template-columns:1fr}
+ .care-numbers{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .care-numbers span:last-child{grid-column:1/-1}
+ .care .care-actions,.care .care-actions>*,.care form>*,.care .care-line>button{width:100%}
+ .care .care-actions a{text-align:center;padding:10px}
+ .care-progress{padding:12px}
+ .care form{display:grid;grid-template-columns:minmax(0,1fr)}
+}

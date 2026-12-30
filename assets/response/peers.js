@@ -141,7 +141,7 @@
           if(!r)continue;
           const line=make("div","");
           line.className="sos-stage";
-          line.append(make("strong",r.blood_group+" · "+r.hospital),make("p",stage.paused?"Offer accepted · automatic alerts stopped":`Stage ${stage.stage} of 3 · same city or within ${[5,15,30][stage.stage-1]} km of a public pin`),make("small",stage.notified+" in-app alerts sent"));
+          line.append(make("strong",r.blood_group+" · "+r.hospital),make("p",stage.paused?"SOS alerts paused · review your progress above":`Stage ${stage.stage} of 3 · same city or within ${[5,15,30][stage.stage-1]} km of a public pin`),make("small",stage.notified+" in-app alerts sent"));
           $("sosTimeline").append(line);
           if(!stage.paused)call("advance_sos",{p_request:r.id}).then(n=>{if(n)refresh();}).catch(e=>{$("feedback").textContent=e.message;});
         }

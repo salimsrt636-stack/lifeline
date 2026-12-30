@@ -151,6 +151,7 @@ async function test() {
   await login(2);
   assert.equal((await rows("select * from inbox where request_id='"+sos+"'")).length,2);
   await sql("reset role; select peer_maintenance()");
+  await require("./community.cjs")({sql,rows,uid,login});
   // Exercise the webhook without sending anything to a real device.
   await sql(`
     create schema vault;
