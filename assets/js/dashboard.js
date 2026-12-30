@@ -16,6 +16,7 @@
   const button = (action, id, text) => `<button class="btn btn-outline btn-small" data-action="${action}" data-id="${esc(id)}">${text}</button>`;
   const updatePeers=window.LifelineUI?.peers?.(db,refresh);
   const community=window.LifelineCommunity?.(db,refresh);
+  const donorTools=window.LifelineDonorTools?.(db,refresh);
   const chatButton=o=>o.decision==="accepted"&&o.request_state==="open"
     ? `<button class="btn btn-primary btn-small" data-chat="${esc(o.id)}" data-label="${esc(o.listing)}">Chat</button>` : "";
   const empty = text => `<p class="form-hint">${text}</p>`;
@@ -134,6 +135,7 @@
       render(results.map(r => r.data),!offersError);
       updatePeers?.(results[1].data||[],results[0].data);
       community?.load();
+      donorTools?.load();
       $("workspace").hidden = false;
       $("sync").textContent = offersError
         ? /public\.my_offers.*schema cache|schema cache.*public\.my_offers/i.test(offersError.message || "")
@@ -216,6 +218,7 @@
     version++;
     $("workspace").hidden = true;
     community?.reset();
+    donorTools?.reset();
     if($("profileCode").open)$("profileCode").close();
     $("profileCode").querySelector(".code-image").replaceChildren();
     $("profileCode").querySelector("a").removeAttribute("href");

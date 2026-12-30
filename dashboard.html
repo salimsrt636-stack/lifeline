@@ -11,6 +11,8 @@
   <script defer src="assets/response/qrcode.js"></script>
   <link rel="stylesheet" href="assets/response/community.css">
   <script defer src="assets/response/community.js"></script>
+  <link rel="stylesheet" href="assets/response/donor-tools.css">
+  <script defer src="assets/response/donor-tools.js"></script>
   <script defer src="assets/js/dashboard.js"></script>
   <link rel="stylesheet" href="assets/response/centre.css">
   <script src="assets/response/ui.js"></script>
@@ -67,6 +69,12 @@
         </div>
         <p id="careMessage" role="status"></p>
         <div id="careBody" hidden></div>
+      </section>
+      <section class="dash-card care" id="donorTools" hidden aria-labelledby="toolsHeading">
+        <div class="dashboard-bar"><h2 id="toolsHeading">My donor space</h2><span id="toolsSummary"></span></div>
+        <div id="toolsNav"></div>
+        <p id="toolsNote" role="status"></p>
+        <div id="toolsBody" hidden></div>
       </section>
       <div class="dash-columns">
         <div>

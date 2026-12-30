@@ -21,3 +21,13 @@ Badges count distinct requests with both donor and recipient confirmation. Downl
 ## Checks
 
 Run `npm test` locally. All database tests use an isolated database. Check cron.job_run_details for successful runs of lifeline-peer-minute. Browser push additionally needs a configured push webhook, permission and a subscribed device.
+
+## My donor space
+
+After the community migration, apply `supabase/migrations/202612310001_donor_tools.sql`. Existing reminder scheduling covers donor check-ins. A donor chooses the check-in time. The diary and countdown never determine eligibility.
+
+The downloadable PNG includes the public donor name, city, blood group, membership reference and peer-confirmed donation count. The QR links to the public profile, including any phone shared there. Downloaded copies can outlast profile changes.
+
+Health diary entries are stored in Supabase under the account owner's row access policy. They are fetched when the diary opens. This is not end-to-end encryption. Avoid sensitive entries on a shared device. Impact counts distinct confirmed requests and requester accounts. A recipient can send one private thank-you per jointly confirmed offer.
+
+Family invitations expire after 24 hours and connect two accounts once. Verify the contact before sharing a phone number. Either account can end the connection. SOS support messages require the receiving contact to opt in and the requester to send an existing emergency request explicitly. The alert includes a link to its public listing and is independent of blood compatibility and donor calendar windows.
