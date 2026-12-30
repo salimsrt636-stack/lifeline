@@ -215,7 +215,7 @@ test("nearby facilities page searches the 15 km area and handles browser executi
   assert.match(nearbyFunction, /typeof latitude !== "number"[\s\S]*latitude < -90[\s\S]*longitude < -180/);
   assert.match(nearbyFunction, /const radiusMeters = 15000/);
   assert.doesNotMatch(nearbyFunction, /admin_level|placeNamePattern|payload\.state|payload\.district/);
-  assert.match(nearbyFunction, /overpass-api\.de\/api\/interpreter/);
+  assert.match(nearbyFunction, /maps\.vk\.com\/osm\/tools\/overpass\/api\/interpreter/);
   assert.match(nearbyFunction, /overpass\.private\.coffee\/api\/interpreter/);
   assert.match(supabaseConfig, /\[functions\.nearby-facilities\]\s+verify_jwt = false/);
   assert.match(nearbyScript, /navigator\.geolocation\.getCurrentPosition/);

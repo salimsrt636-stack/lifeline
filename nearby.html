@@ -7,7 +7,7 @@
   <title>Nearby hospitals & blood banks | Lifeline</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="assets/response/centre.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script async id="nearbyAuth" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
   <script src="assets/response/ui.js"></script>
   <link rel="manifest" href="manifest.webmanifest">
@@ -34,7 +34,7 @@
         <div>
           <div class="eyebrow">OPENSTREETMAP DIRECTORY</div>
           <h1>Hospitals & blood banks nearby</h1>
-          <p>Find hospitals and blood banks within 15 km, nearest first. Your coordinates are sent to OpenStreetMap and, if necessary, Lifeline’s backup search service. Lifeline does not store them. For an emergency, contact local emergency services and a hospital directly.</p>
+          <p>Find hospitals and blood banks within 15 km, nearest first. Your coordinates are sent to OpenStreetMap and, if necessary, Lifeline’s backup search service. The backup sends a rounded search area to VK Maps or Private.coffee. Lifeline does not store your location. For an emergency, contact local emergency services and a hospital directly.</p>
         </div>
         <button class="btn btn-white" id="findNearby" type="button">⌖ Find near me</button>
       </div>
@@ -44,7 +44,7 @@
           <input type="search" id="placeName" minlength="2" maxlength="100" required placeholder="e.g. Bengaluru" autocomplete="address-level2">
           <button class="btn btn-primary" type="submit">Find city</button>
         </div>
-        <small>City searches use the town centre, not your exact location. City names go to <a href="https://open-meteo.com/en/docs/geocoding-api" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (GeoNames).</small>
+        <small>City searches use the town centre. City names go to <a href="https://open-meteo.com/en/docs/geocoding-api" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (GeoNames), via Lifeline’s backup service if needed.</small>
         <div id="placeChoices"></div>
       </form>
       <p id="facilityStatus" class="form-message" role="status" aria-live="polite">Use your location or choose a city to search within 15 km.</p>
@@ -62,8 +62,6 @@
       <p class="form-hint">Facility information comes from OpenStreetMap and may be incomplete or out of date. Call to verify services before travelling. Data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>
     </div>
   </main>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js"></script>
   <script src="assets/js/nearby.js"></script>
 </body>
 </html>
